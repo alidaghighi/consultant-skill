@@ -13,6 +13,7 @@ const PROMPT_FILE = join(dirname(fileURLToPath(import.meta.url)), 'consultant-pr
 const TIMEOUT_MS = 9 * 60 * 1000; // Below the Bash tool's 10-minute limit.
 const MAX_STDIN_BYTES = 9.5 * 1024 * 1024; // `claude -p` rejects more than 10MB.
 const TRIMMED_TOOL_CHARS = 2000;
+const REVIEWED = 'has reviewed the conversation.';
 
 const configDir = (env) => env.CLAUDE_CONFIG_DIR || join(homedir(), '.claude');
 const configFile = (env) => join(configDir(env), 'consultant.json');
@@ -94,7 +95,16 @@ export function interpret(result) {
       : byStatus[result.api_error_status] ?? 'unavailable';
     return { error, detail: text };
   }
-  return { advice: text, model: Object.keys(result.modelUsage ?? {}).join(', ') };
+  const used = Object.values(result.modelUsage ?? {});
+  const sum = (key) => used.reduce((total, u) => total + (u[key] ?? 0), 0);
+  return {
+    advice: text,
+    model: Object.keys(result.modelUsage ?? {}).join(', '),
+    usage: {
+      input: sum('inputTokens') + sum('cacheReadInputTokens') + sum('cacheCreationInputTokens'),
+      output: sum('outputTokens'),
+    },
+  };
 }
 
 function buildInput(transcript) {
@@ -132,7 +142,8 @@ export async function consult({ env, run = runClaude }) {
   if (result.declined) return `Consultant declined to advise on this request\n${result.detail}`.trim();
   if (result.error) return `Consultant unavailable (${result.error}). Continue without it.\n${result.detail}`.trim();
   const note = trimmed ? ' Older tool output was shortened to fit.' : '';
-  return `Consultant (${result.model || model}) has reviewed the conversation.${note}\n\n${result.advice}`;
+  const tokens = result.usage ? ` Tokens: ${result.usage.input} in, ${result.usage.output} out.` : '';
+  return `Consultant (${result.model || model}) ${REVIEWED}${note}${tokens}\n\n${result.advice}`;
 }
 
 function currentMain(env) {
