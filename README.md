@@ -6,7 +6,10 @@ guidance it gets back. It does the job of Claude Code's deprecated built-in
 [`/advisor`](https://code.claude.com/docs/en/advisor).
 
 The built-in advisor turns off on January 5, 2027 for Claude subscriptions and
-Console accounts, and on January 20, 2027 for the other platforms. This skill
+Console accounts, and on January 20, 2027 for the other platforms. Claude Code
+2.1.353 or later can keep it on with the environment variable
+[`CLAUDE_CODE_ENABLE_DEPRECATED_ADVISOR=1`](https://code.claude.com/docs/en/env-vars#variables).
+Anthropic does not say for how long. This skill
 does not use that server tool, so it does not depend on those dates. It is an
 independent project, not made by Anthropic. Its behavior follows Anthropic's
 [advisor tool documentation](https://platform.claude.com/docs/en/agents-and-tools/tool-use/advisor-tool).
