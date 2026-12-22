@@ -35,8 +35,7 @@ agy plugin install https://github.com/alidaghighi/consultant-skill
   runs with all tools, MCP servers, and customizations turned off. `agy` runs a
   temporary agent with an empty tool list. Antigravity still gives that agent
   `manage_task`, which manages background tasks. In a test, Antigravity refused to
-  let it touch another conversation's task. If the consultant calls any tool, the
-  plugin discards its advice.
+  let it touch another conversation's task. See the known risks below.
 - In Antigravity, it deletes the conversation that each consult creates, by its ID,
   and warns you if a copy may remain.
 - It has no third-party packages.
@@ -48,5 +47,9 @@ agy plugin install https://github.com/alidaghighi/consultant-skill
   advice. The consultant is told to treat the conversation as data, and the agent is
   told that advice grants no permissions, but instructions like these are not a
   guarantee. Keep permission prompts on for risky actions.
+- **In Antigravity, the tool guard acts after the call.** The consultant can call
+  `manage_task`, and in a test it did so when its input told it to. The plugin then
+  discards the advice, but it does not prevent the call. No Antigravity setting was
+  found that removes this tool. In Claude Code the consultant has no tools.
 - **Secrets in the conversation.** Anything the agent has read or printed in the
   session is sent to the consultant model. See [PRIVACY.md](PRIVACY.md).
