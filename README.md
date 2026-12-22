@@ -1,9 +1,9 @@
 # consultant-skill
 
-A Claude Code skill that does the job of the deprecated built-in
-[`/advisor`](https://code.claude.com/docs/en/advisor). At key moments, Claude
-hands its whole conversation to a second, stronger model and continues with the
-guidance it gets back.
+A plugin for Claude Code and Google Antigravity. At key moments, the agent hands
+its whole conversation to a second, stronger model and continues with the
+guidance it gets back. It does the job of Claude Code's deprecated built-in
+[`/advisor`](https://code.claude.com/docs/en/advisor).
 
 The built-in advisor turns off on January 5, 2027 for Claude subscriptions and
 Console accounts, and on January 20, 2027 for the other platforms. This skill
@@ -11,7 +11,7 @@ does not use that server tool, so it does not depend on those dates. It is an
 independent project, not made by Anthropic. Its behavior follows Anthropic's
 [advisor tool documentation](https://platform.claude.com/docs/en/agents-and-tools/tool-use/advisor-tool).
 
-## Install
+## Install in Claude Code
 
 You need [Node.js](https://nodejs.org) 20 or later. In Claude Code, run:
 
@@ -47,6 +47,37 @@ claude plugin uninstall consultant@consultant-skill
 The skill has its own command and settings, so it does not touch the built-in
 `/advisor`. If you use both, run `/advisor off` first, or Claude may pay for two
 reviews.
+
+## Install in Antigravity
+
+You need [Node.js](https://nodejs.org) 20 or later and the
+[Antigravity CLI](https://antigravity.google/docs/cli/headless), signed in. In
+your shell, run:
+
+```bash
+agy plugin install https://github.com/alidaghighi/consultant-skill
+```
+
+Then set the consultant in Antigravity, and start a new conversation:
+
+```
+/consultant gemini-4-neon-high
+```
+
+`/consultant` lists the models your plan offers, which can include Claude models.
+Google does not publish a ranking, so the skill does not check that a Gemini
+consultant is stronger than the main model. Choose one that is.
+
+Things that differ in Antigravity:
+
+- Settings are in `~/.gemini/consultant.json`.
+- The command runs outside the terminal sandbox, because it needs the network and
+  your home folder. Antigravity may ask you to approve it.
+- Consults also work inside subagents, which send their own conversation.
+- `agy` saves every conversation. The skill deletes each consult when it ends. If
+  it is interrupted, a copy can stay in `agy conversations list`.
+- Tested with Antigravity CLI 1.6.2 on Windows. The desktop app and the IDE use
+  the same plugin format but have not been tested.
 
 ## Use
 
@@ -93,6 +124,9 @@ to `~/.claude/CLAUDE.md`. The permission rule is then `"Skill(consultant)"`.
 
 ## How it works
 
+These are the steps in Claude Code. Antigravity works the same way with its own
+conversation log and `agy`.
+
 1. Claude invokes the skill, and `consultant.mjs` finds the session's transcript.
 2. It renders the active conversation: user messages, Claude's text, tool calls,
    tool results, and injected context such as `CLAUDE.md`. Rewound branches,
@@ -102,6 +136,8 @@ to `~/.claude/CLAUDE.md`. The permission rule is then `"Skill(consultant)"`.
 4. The advice returns as tool output, and Claude continues the task.
 
 ## Compared with the built-in advisor
+
+This table is about Claude Code.
 
 | | Built-in | This skill |
 | :- | :- | :- |
@@ -133,12 +169,12 @@ to `~/.claude/CLAUDE.md`. The permission rule is then `"Skill(consultant)"`.
 npm test
 claude --plugin-dir .
 claude plugin validate .
+agy plugin validate .
 ```
 
 The tests use a stand-in for the model, so they make no API calls. The skill
-depends on Claude Code's transcript format, which is not a documented interface.
-If consults stop working after an update, look at
-`skills/consultant/scripts/transcript.mjs` first.
+depends on transcript formats that neither tool documents in full. If consults
+stop working after an update, look in `skills/consultant/scripts/hosts/` first.
 
 ## Contribute
 
