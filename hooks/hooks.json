@@ -11,6 +11,18 @@
           }
         ]
       }
+    ],
+    "SubagentStart": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "node",
+            "args": ["${CLAUDE_PLUGIN_ROOT}/skills/consultant/scripts/consultant.mjs", "guidance"],
+            "timeout": 10
+          }
+        ]
+      }
     ]
   }
 }

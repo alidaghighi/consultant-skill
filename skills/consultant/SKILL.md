@@ -14,7 +14,7 @@ This skill runs in Claude Code and in Google Antigravity. Antigravity does not f
 
 ## Choose the action
 
-- **`consult`, or you invoked this skill yourself:** consult the consultant, as described below.
+- **`consult`, `consult --agent <id>`, or you invoked this skill yourself:** consult the consultant, as described below.
 - **`off`, `status`, or a model name:** run the script with that one word and relay its output. If it lists risks, show the user all of them. Do nothing else.
 - **Empty, and the user typed `/consultant`:** run `status` and relay it. Then, if you can ask the user questions, offer up to three suitable models from that output, plus `off`, and run the script with the answer. Relay that output too, with any risks it lists.
 
@@ -36,7 +36,7 @@ When to consult, on any task longer than a few steps:
 
 Steps:
 
-1. In a Claude Code subagent, stop here: the script would send the main conversation instead of yours. Continue without the consultant.
+1. In a Claude Code subagent, add `--agent <id>` to the `consult` command, with the subagent ID from your consultant guidance. Without it, the script would send the main conversation instead of yours. If your guidance gives no ID, stop here and continue without the consultant. In the main conversation, never use `--agent`.
 2. If this is a completion check, save the work first: write the file, or commit if the user asked for commits. The call can take minutes.
 3. Run the `consult` command on its own and wait for it to finish. In Claude Code, run it in the foreground with `timeout: 600000`. In Antigravity, if it moves to the background, wait for its result and do no other work until then. The script reads the conversation from the session transcript, so do not summarize it or pass any text.
 4. Tell the user in one line that the consultant reviewed the work, declined, or was unavailable. Then continue the task.

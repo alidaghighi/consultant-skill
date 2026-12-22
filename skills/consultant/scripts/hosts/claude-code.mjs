@@ -15,12 +15,15 @@ const MAX_IMAGE_CHARS = 5 * 1024 * 1024;
 const configDir = (env) => env.CLAUDE_CONFIG_DIR || join(homedir(), '.claude');
 export const configFile = (env) => join(configDir(env), 'consultant.json');
 
-export function findTranscript(env) {
+// A subagent has its own transcript, in a folder named after the session.
+export function findTranscript(env, agentId) {
   const projects = join(configDir(env), 'projects');
   const sessionId = env.CLAUDE_CODE_SESSION_ID;
   if (!sessionId || !existsSync(projects)) return null;
+  if (agentId && !/^[\w-]+$/.test(agentId)) return null;
+  const name = agentId ? join(sessionId, 'subagents', `agent-${agentId}.jsonl`) : `${sessionId}.jsonl`;
   for (const dir of readdirSync(projects)) {
-    const file = join(projects, dir, `${sessionId}.jsonl`);
+    const file = join(projects, dir, name);
     if (existsSync(file)) return file;
   }
   return null;
@@ -70,7 +73,9 @@ const blocksOf = (e) =>
 // links back from the newest message yields only what the main model sees: a
 // compaction boundary has no parent, so the walk stops there.
 function activeEntries(entries) {
-  const main = entries.filter((e) => e.uuid && !e.isSidechain);
+  // Every entry in a subagent's own file is a sidechain entry.
+  const ownFile = entries.every((e) => !e.uuid || e.isSidechain);
+  const main = entries.filter((e) => e.uuid && (ownFile || !e.isSidechain));
   const byId = new Map(main.map((e) => [e.uuid, e]));
   const keep = new Set();
   let current = main.findLast(isMessage);
@@ -227,4 +232,15 @@ export const modelNote = (model) =>
     ? 'On some plans this model bills to usage credits, and the skill\'s calls are billed without a consent prompt.'
     : '';
 
-export const formatGuidance = (text) => text;
+const subagentNote = (id) => `You are a subagent with the ID ${id}. Without that ID the consultant would review the main conversation instead of yours. If you have the Skill tool, use the argument \`consult --agent ${id}\` wherever the text above says \`consult\`. Otherwise, continue without the consultant.`;
+
+// `input` is what Claude Code passes to the hook that runs this.
+export function formatGuidance(text, input = {}) {
+  if (!text || input.hook_event_name !== 'SubagentStart') return text;
+  return JSON.stringify({
+    hookSpecificOutput: {
+      hookEventName: 'SubagentStart',
+      additionalContext: `${text}\n\n${subagentNote(input.agent_id)}`,
+    },
+  });
+}

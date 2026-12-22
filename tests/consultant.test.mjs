@@ -152,3 +152,28 @@ test('passes images on, and drops them when the prompt is too long', async (t) =
   } });
   assert.deepEqual(counts, [1, 0]);
 });
+
+test('a subagent consults about its own conversation', async (t) => {
+  const env = setup(t);
+  await setModel(env, 'opus');
+  const dir = join(env.CLAUDE_CONFIG_DIR, 'projects', 'p', 's1', 'subagents');
+  mkdirSync(dir, { recursive: true });
+  writeFileSync(join(dir, 'agent-a1.jsonl'), JSON.stringify(
+    { type: 'user', uuid: 'x', parentUuid: null, isSidechain: true, message: { content: 'SUBTASK' } }));
+
+  const input = { hook_event_name: 'SubagentStart', agent_id: 'a1' };
+  const { hookSpecificOutput } = JSON.parse(guidance(env, input));
+  assert.equal(hookSpecificOutput.hookEventName, 'SubagentStart');
+  assert.match(hookSpecificOutput.additionalContext, /BEFORE substantive work[\s\S]*consult --agent a1/);
+
+  await consult({ env, agentId: 'a1', run: async ({ input: text }) => {
+    assert.match(text, /SUBTASK/);
+    assert.doesNotMatch(text, /Build the thing/);
+    return { advice: 'ok' };
+  } });
+  for (const agentId of ['missing', '../../s1']) {
+    assert.match(await consult({ env, agentId, run: never }), /no transcript found/);
+  }
+  await setModel(env, 'off');
+  assert.equal(guidance(env, input), '');
+});
