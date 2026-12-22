@@ -1,13 +1,19 @@
 // The host-neutral form of a conversation. Each host adapter turns its own
 // transcript format into a list of items:
-//   { kind: 'context' | 'user' | 'assistant', text }
+//   { kind: 'system' | 'tools' | 'context' | 'user' | 'assistant', text }
 //   { kind: 'call', id, name, input }
 //   { kind: 'result', id, text, error }
 
 // Marks a consult that returned advice, so that later consults can count it.
 export const REVIEWED = 'has reviewed the conversation.';
 
-const LABELS = { context: 'system context', user: 'user', assistant: 'assistant' };
+const LABELS = {
+  system: 'system prompt',
+  tools: 'available tools',
+  context: 'system context',
+  user: 'user',
+  assistant: 'assistant',
+};
 
 function shorten(text, limit) {
   if (text.length <= limit) return text;

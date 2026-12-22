@@ -26,7 +26,23 @@ export function parseTranscript(text) {
   const entries = activeEntries(parseLines(text));
   const last = entries.findLast(
     (e) => e.type === 'assistant' && e.message?.model?.startsWith('claude-'));
-  return { items: toItems(entries), mainModel: last?.message.model ?? null };
+  return { items: [...systemItems(entries), ...toItems(entries)], mainModel: last?.message.model ?? null };
+}
+
+// Claude Code records the system prompt and the tools it sent. Only the start of
+// each tool description is kept, because the full definitions can exceed 100KB.
+function systemItems(entries) {
+  const snapshots = entries.map((e) => e.attachment).filter((a) => a?.type === 'prompt_snapshot');
+  const prompt = snapshots.findLast((s) => Array.isArray(s.systemPrompt))?.systemPrompt
+    .filter((part) => typeof part === 'string').join('\n').trim();
+  const tools = snapshots.findLast((s) => Array.isArray(s.tools))?.tools
+    .filter((t) => t?.name)
+    .map((t) => `- ${t.name}: ${String(t.description ?? '').trim().split('\n')[0].slice(0, 200)}`)
+    .join('\n');
+  return [
+    prompt && { kind: 'system', text: prompt },
+    tools && { kind: 'tools', text: tools },
+  ].filter(Boolean);
 }
 
 const isMessage = (e) => e.type === 'user' || e.type === 'assistant';

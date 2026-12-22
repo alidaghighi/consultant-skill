@@ -86,3 +86,17 @@ test('rejects advice from a model that Claude Code substituted', () => {
   assert.equal(interpret(answeredBy('us.anthropic.claude-opus-5-6'), 'claude-opus-5-6').advice, 'ok');
   assert.equal(interpret(answeredBy('my-gateway-model'), 'opus').advice, 'ok');
 });
+
+test('puts the latest system prompt and tool summaries first', () => {
+  const snapshot = (uuid, parentUuid, attachment) =>
+    ({ type: 'attachment', uuid, parentUuid, attachment: { type: 'prompt_snapshot', ...attachment } });
+  const items = toItems([
+    user('u', null, 'hello'),
+    snapshot('s1', 'u', { systemPrompt: ['OLD'], tools: [{ name: 'Bash', description: 'Runs a command.\nLONG DETAILS', input_schema: {} }] }),
+    snapshot('s2', 's1', { systemPrompt: ['BE TERSE', 'BE SAFE'] }),
+    user('v', 's2', 'go on'),
+  ]);
+  const text = render(items);
+  assert.match(text, /^\[system prompt\]\nBE TERSE\nBE SAFE\n\n\[available tools\]\n- Bash: Runs a command\.\n\n\[user\]\nhello/);
+  assert.doesNotMatch(text, /OLD|LONG DETAILS/);
+});
