@@ -74,7 +74,9 @@ For maintainers. Raise the version in `package.json`,
 `.claude-plugin/plugin.json`, and `.antigravity-plugin/plugin.json`, commit it as
 `chore: release vX.Y.Z`, and push to `main`. If the tests pass on Windows, macOS,
 and Linux, GitHub Actions creates the tag and the release, with the commit subjects
-as notes. A push that does not change the version releases nothing.
+as notes. A push that does not change the version releases nothing. A push that
+changes only the Markdown files in the root folder or the license files does not
+run the workflow.
 
 The tests do not call a model. Before a release, try a real consult in each tool
 that the change affects. To preview the release notes, run
