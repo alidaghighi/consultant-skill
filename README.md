@@ -125,7 +125,7 @@ to `~/.claude/CLAUDE.md`. The permission rule is then `"Skill(consultant)"`.
 - On some plans Fable bills to usage credits. Claude Code asks for consent in
   interactive sessions, but **not** for `claude -p` calls like this one.
 - The conversation goes to the provider Claude Code is configured to use, and
-  nowhere else.
+  nowhere else. Secrets in it are not removed. See [PRIVACY.md](PRIVACY.md).
 
 ## Develop
 
@@ -139,6 +139,12 @@ The tests use a stand-in for the model, so they make no API calls. The skill
 depends on Claude Code's transcript format, which is not a documented interface.
 If consults stop working after an update, look at
 `skills/consultant/scripts/transcript.mjs` first.
+
+## Contribute
+
+See [CONTRIBUTING.md](CONTRIBUTING.md) and the
+[Code of Conduct](CODE_OF_CONDUCT.md). Report vulnerabilities privately, as
+described in [SECURITY.md](SECURITY.md).
 
 ## License
 

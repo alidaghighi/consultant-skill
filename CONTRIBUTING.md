@@ -1,0 +1,66 @@
+# Contributing
+
+Thanks for helping. Bug reports, fixes, and documentation improvements are all
+welcome.
+
+## Report a bug or suggest a change
+
+Open an [issue](https://github.com/alidaghighi/consultant-skill/issues). For a
+bug, include:
+
+- your operating system, `claude --version`, and `node --version`
+- the main model and the consultant model
+- the exact message the skill printed
+
+Do not attach a session transcript. It can contain private code and secrets.
+Report security problems as described in [SECURITY.md](SECURITY.md), not in an
+issue.
+
+For anything larger than a small fix, open an issue before you write the code.
+
+## Set up
+
+You need Node.js 20 or later and Claude Code. There are no packages to install.
+
+```bash
+git clone https://github.com/alidaghighi/consultant-skill.git
+cd consultant-skill
+npm test
+```
+
+To try your copy in a real session without installing it:
+
+```bash
+claude --plugin-dir .
+```
+
+A real consult uses your own Claude plan or API credits. The tests do not call a
+model.
+
+## Where things are
+
+| Path | Purpose |
+| :- | :- |
+| `skills/consultant/SKILL.md` | What Claude does when the skill runs |
+| `skills/consultant/scripts/consultant.mjs` | Commands, settings, and the model call |
+| `skills/consultant/scripts/transcript.mjs` | Reads the session transcript |
+| `skills/consultant/scripts/models.mjs` | Which models may advise which |
+| `skills/consultant/scripts/consultant-prompt.md` | Instructions for the consultant |
+| `skills/consultant/scripts/guidance.md` | Tells Claude when to consult |
+| `hooks/hooks.json` | Adds the guidance to each session |
+
+## Send a pull request
+
+1. Keep it to one change.
+2. Add or update a test when you change behavior.
+3. Run `npm test` and `claude plugin validate .`.
+4. If you change a prompt or the guidance, say which models and tasks you tried
+   it on and what happened. The tests cannot check this.
+5. Update the README when users will notice the change, and
+   [PRIVACY.md](PRIVACY.md) when it changes what is read, sent, or stored.
+6. Start the commit subject with a type, such as `feat:`, `fix:`, or `docs:`.
+
+Please do not add dependencies without discussing it first.
+
+By contributing, you agree that your work is licensed under
+[Apache-2.0](LICENSE), and to follow the [Code of Conduct](CODE_OF_CONDUCT.md).
