@@ -5,7 +5,7 @@ import { appendFileSync, mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSy
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { consult, interpret, setModel, status, usesThisTurn } from '../skills/consultant/scripts/consultant.mjs';
+import { consult, guidance, interpret, setModel, status, usesThisTurn } from '../skills/consultant/scripts/consultant.mjs';
 
 function setup(t, { main = 'claude-sonnet-5-6', settings } = {}) {
   const dir = mkdtempSync(join(tmpdir(), 'consultant-test-'));
@@ -104,6 +104,13 @@ test('maxUses stops further consults and survives a model change', async (t) => 
   assert.match(await consult({ env, run: never }), /max_uses_exceeded/);
   writeFileSync(file, JSON.stringify({ model: 'opus', maxUses: 0 }));
   await assert.rejects(consult({ env, run: never }), /maxUses/);
+});
+
+test('gives timing guidance only while a consultant is set', (t) => {
+  const env = setup(t);
+  assert.equal(guidance(env), '');
+  setModel(env, 'opus');
+  assert.match(guidance(env), /BEFORE substantive work/);
 });
 
 test('rejects unknown models and warns about Fable billing', (t) => {

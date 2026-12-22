@@ -1,0 +1,12 @@
+{
+  "name": "consultant-skill",
+  "description": "The consultant plugin for Claude Code.",
+  "owner": { "name": "alidaghighi", "url": "https://github.com/alidaghighi" },
+  "plugins": [
+    {
+      "name": "consultant",
+      "source": "./",
+      "description": "Have a stronger model review the whole conversation at key moments and advise Claude."
+    }
+  ]
+}

@@ -1,5 +1,6 @@
 #!/usr/bin/env node
 // Usage: consultant.mjs consult | status | off | <model>
+// The plugin's SessionStart hook runs: consultant.mjs guidance
 import { spawn } from 'node:child_process';
 import { randomBytes } from 'node:crypto';
 import { mkdirSync, readFileSync, realpathSync, writeFileSync } from 'node:fs';
@@ -9,7 +10,9 @@ import { fileURLToPath, pathToFileURL } from 'node:url';
 import { ALIAS_NAMES, checkPairing, isConsultantName } from './models.mjs';
 import { findTranscript, loadConversation, mainModel, render } from './transcript.mjs';
 
-const PROMPT_FILE = join(dirname(fileURLToPath(import.meta.url)), 'consultant-prompt.md');
+const SCRIPTS_DIR = dirname(fileURLToPath(import.meta.url));
+const PROMPT_FILE = join(SCRIPTS_DIR, 'consultant-prompt.md');
+const GUIDANCE_FILE = join(SCRIPTS_DIR, 'guidance.md');
 const TIMEOUT_MS = 9 * 60 * 1000; // Below the Bash tool's 10-minute limit.
 const MAX_STDIN_BYTES = 9.5 * 1024 * 1024; // `claude -p` rejects more than 10MB.
 const TRIMMED_TOOL_CHARS = 2000;
@@ -198,6 +201,11 @@ export function status(env) {
     : `Consultant: off. ${accepted}`;
 }
 
+// Tells Claude when to consult. Prints nothing while the consultant is off.
+export function guidance(env) {
+  return consultantModel(env) ? readFileSync(GUIDANCE_FILE, 'utf8').trim() : '';
+}
+
 export function setModel(env, choice) {
   if (choice !== 'off' && !isConsultantName(choice)) {
     throw new Error(`"${choice}" cannot act as a consultant. Use ${ALIAS_NAMES.join(', ')}, a full model ID such as claude-opus-5-6, or off.`);
@@ -217,13 +225,15 @@ async function main([command = 'status', ...rest]) {
   if (command === 'consult') return consult({ env: process.env });
   if (rest.length) throw new Error('Usage: consultant.mjs consult | status | off | <model>');
   if (command === 'status') return status(process.env);
+  if (command === 'guidance') return guidance(process.env);
   return setModel(process.env, command);
 }
 
 // Resolve links first: the skill may be installed as a symlink or junction.
 if (process.argv[1] && import.meta.url === pathToFileURL(realpathSync(process.argv[1])).href) {
   try {
-    console.log(await main(process.argv.slice(2)));
+    const output = await main(process.argv.slice(2));
+    if (output) console.log(output);
   } catch (error) {
     console.error(error.message);
     process.exitCode = 1;
