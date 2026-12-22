@@ -56,6 +56,38 @@ The skill has its own command and settings, so it does not touch the built-in
 `/advisor`. If you use both, run `/advisor off` first, or Claude may pay for two
 reviews.
 
+### Try the nightly version
+
+New features for Claude Code appear in the nightly version first. It gets less
+testing than the stable version and can break. The
+[releases page](https://github.com/alidaghighi/consultant-skill/releases) lists
+what is new in each one, marked "Pre-release".
+
+Both versions use the same plugin name, so you can have only one at a time. In your
+shell:
+
+1. If you have the stable version, remove it. Your settings are kept.
+
+   ```bash
+   claude plugin uninstall consultant@consultant-skill
+   claude plugin marketplace remove consultant-skill
+   ```
+
+2. Install the nightly version:
+
+   ```bash
+   claude plugin marketplace add alidaghighi/consultant-skill#nightly
+   claude plugin install consultant@consultant-skill
+   ```
+
+3. Start a new session. If you have not chosen a consultant yet, run
+   `/consultant opus`.
+
+To update it, run `claude plugin update consultant@consultant-skill`. To stay on one
+nightly version, use its tag in step 2 instead, such as `#v0.3.0-nightly.1`.
+
+To go back to the stable version, repeat step 1, then run step 2 without `#nightly`.
+
 ## Install in Antigravity
 
 You need [Node.js](https://nodejs.org) 20 or later and the
