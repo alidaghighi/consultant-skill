@@ -177,3 +177,10 @@ test('a subagent consults about its own conversation', async (t) => {
   await setModel(env, 'off');
   assert.equal(guidance(env, input), '');
 });
+
+test('gives the agent the guidance as soon as the consultant is turned on', async (t) => {
+  const env = setup(t);
+  assert.match(await setModel(env, 'opus'), /For the agent only[\s\S]*BEFORE substantive work/);
+  assert.doesNotMatch(await setModel(env, 'fable'), /For the agent only/);
+  assert.doesNotMatch(await setModel(env, 'off'), /For the agent only/);
+});

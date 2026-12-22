@@ -20,6 +20,9 @@ const RISKS = `Before you rely on it:
 - Prompt injection: hostile text in a web page or file that the agent read can influence the advice. Review risky actions yourself, and keep permission prompts on.
 Details: https://github.com/alidaghighi/consultant-skill/blob/main/SECURITY.md`;
 
+const FOR_AGENT = 'For the agent only, from now on in this conversation:';
+const guidanceText = () => readFileSync(GUIDANCE_FILE, 'utf8').trim();
+
 export function detectHost(env) {
   return antigravity.detect(env) ? antigravity : claudeCode;
 }
@@ -136,7 +139,7 @@ export function guidance(env, input = {}, host = detectHost(env)) {
   // The consultant itself also runs in a session with this plugin installed.
   const on = !env.CONSULTANT_CHILD && consultantModel({ env, host });
   return host.formatGuidance(
-    on ? readFileSync(GUIDANCE_FILE, 'utf8').trim() : '', input);
+    on ? guidanceText() : '', input);
 }
 
 // Claude Code passes hook input as JSON on stdin. It is optional here.
@@ -162,6 +165,8 @@ export async function setModel(env, choice, host = detectHost(env)) {
     env.CONSULTANT_MODEL && env.CONSULTANT_MODEL !== choice &&
       `CONSULTANT_MODEL=${env.CONSULTANT_MODEL} still overrides this in the current session.`,
     choice !== 'off' && wasOff && `\n${RISKS}`,
+    // The session-start hook printed nothing while the consultant was off.
+    choice !== 'off' && wasOff && `\n${FOR_AGENT}\n\n${guidanceText()}`,
   );
 }
 
