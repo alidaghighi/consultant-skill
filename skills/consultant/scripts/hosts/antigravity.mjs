@@ -148,6 +148,10 @@ async function forget(id, env) {
     timeout: 20_000,
     env: childEnv(env),
   });
+  // `clean` leaves the plain-text log behind.
+  rmSync(join(geminiDir, 'antigravity-cli', 'brain', id), {
+    recursive: true, force: true, maxRetries: 5, retryDelay: 200,
+  });
 }
 
 export function interpret(result, model) {
