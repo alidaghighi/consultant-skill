@@ -1,7 +1,7 @@
 {
   "name": "consultant",
   "displayName": "Consultant",
-  "version": "0.2.0",
+  "version": "0.2.1",
   "description": "Have a stronger model review the whole conversation at key moments and advise Claude, like the deprecated built-in advisor.",
   "author": { "name": "alidaghighi", "url": "https://github.com/alidaghighi" },
   "homepage": "https://github.com/alidaghighi/consultant-skill",
