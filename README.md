@@ -88,12 +88,12 @@ shell:
 3. Start a new session. If you have not chosen a consultant yet, run
    `/consultant opus`.
 
-</details>
-
 To update it, run `claude plugin update consultant@consultant-skill`. To stay on one
 nightly version, use its tag in step 2 instead, such as `#v0.3.0-nightly.1`.
 
 To go back to the stable version, repeat step 1, then run step 2 without `#nightly`.
+
+</details>
 
 ## Install in Antigravity
 
