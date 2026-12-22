@@ -139,3 +139,7 @@ The tests use a stand-in for the model, so they make no API calls. The skill
 depends on Claude Code's transcript format, which is not a documented interface.
 If consults stop working after an update, look at
 `skills/consultant/scripts/transcript.mjs` first.
+
+## License
+
+[Apache-2.0](LICENSE), whole repository. See [NOTICE](NOTICE) for the copyright notice.

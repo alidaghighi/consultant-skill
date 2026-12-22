@@ -1,6 +1,7 @@
 ---
 name: consultant
 description: Consult a stronger reviewer model that reads your entire conversation (the task, every tool call, every result) and returns guidance. Pass `consult` as the argument; nothing else is needed. On any task longer than a few steps, consult after orientation (reading files, finding sources) but BEFORE substantive work - before writing, committing to an interpretation, or building on an assumption - and once more BEFORE declaring the task done, after the work is saved. Also consult when stuck (recurring errors, an approach that does not converge, results that do not fit), when considering a change of approach, or when the user says "ask the consultant". Skip it for short reactive tasks and simple lookups. The user can also run /consultant to show, set, or turn off the consultant model.
+license: Apache-2.0
 argument-hint: "[opus|fable|sonnet|<model-id>|off|consult]"
 allowed-tools: Bash(node "${CLAUDE_SKILL_DIR}/scripts/consultant.mjs" *)
 ---
