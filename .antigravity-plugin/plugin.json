@@ -1,0 +1,12 @@
+{
+  "$schema": "https://antigravity.google/schemas/v1/plugin.json",
+  "name": "consultant",
+  "displayName": "Consultant",
+  "version": "0.2.0",
+  "description": "Have a stronger model review the whole conversation at key moments and advise the agent.",
+  "author": { "name": "alidaghighi", "url": "https://github.com/alidaghighi" },
+  "homepage": "https://github.com/alidaghighi/consultant-skill",
+  "repository": "https://github.com/alidaghighi/consultant-skill",
+  "license": "Apache-2.0",
+  "keywords": ["advisor", "review", "second-opinion"]
+}

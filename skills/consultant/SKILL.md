@@ -10,17 +10,21 @@ allowed-tools: Bash(node "${CLAUDE_SKILL_DIR}/scripts/consultant.mjs" *)
 
 Argument received: `$ARGUMENTS`
 
+This skill runs in Claude Code and in Google Antigravity. Antigravity does not fill in placeholders. If the line above shows a placeholder, take the argument from the user's message. If the command below shows one, put the full path of the folder that holds this file in its place.
+
 ## Choose the action
 
 - **`consult`, or you invoked this skill yourself:** consult the consultant, as described below.
-- **`off`, `status`, or a model name:** run the script with that one word and relay its output. Do nothing else.
-- **Empty, and the user typed `/consultant`:** run `status` and relay it. Then, if you can ask the user questions, offer the choices `opus`, `fable`, `sonnet`, and `off`, and run the script with the answer.
+- **`off`, `status`, or a model name:** run the script with that one word and relay its output. If it lists risks, show the user all of them. Do nothing else.
+- **Empty, and the user typed `/consultant`:** run `status` and relay it. Then, if you can ask the user questions, offer up to three suitable models from that output, plus `off`, and run the script with the answer. Relay that output too, with any risks it lists.
 
-Run the script with the Bash tool, exactly in this form:
+Run the script with your shell tool, exactly in this form:
 
 ```bash
 node "${CLAUDE_SKILL_DIR}/scripts/consultant.mjs" consult
 ```
+
+In Antigravity, always run it outside the terminal sandbox (`BypassSandbox`). It needs the network and its files in the home folder, which the sandbox blocks.
 
 ## Consult
 
@@ -32,9 +36,9 @@ When to consult, on any task longer than a few steps:
 
 Steps:
 
-1. In a subagent, stop here: the script would send the main conversation instead of yours. Continue without the consultant.
+1. In a Claude Code subagent, stop here: the script would send the main conversation instead of yours. Continue without the consultant.
 2. If this is a completion check, save the work first: write the file, or commit if the user asked for commits. The call can take minutes.
-3. Run the `consult` command in the foreground, on its own, with `timeout: 600000`. The script reads the conversation from the session transcript, so do not summarize it or pass any text.
+3. Run the `consult` command on its own and wait for it to finish. In Claude Code, run it in the foreground with `timeout: 600000`. In Antigravity, if it moves to the background, wait for its result and do no other work until then. The script reads the conversation from the session transcript, so do not summarize it or pass any text.
 4. Tell the user in one line that the consultant reviewed the work, declined, or was unavailable. Then continue the task.
 
 If the consultant is off, unavailable, or declines, carry on without it. Do not retry in a loop, and never change the consultant model unless the user asks.

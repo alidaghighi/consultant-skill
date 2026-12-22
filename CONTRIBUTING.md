@@ -8,7 +8,7 @@ welcome.
 Open an [issue](https://github.com/alidaghighi/consultant-skill/issues). For a
 bug, include:
 
-- your operating system, `claude --version`, and `node --version`
+- your operating system, `node --version`, and `claude --version` or `agy --version`
 - the main model and the consultant model
 - the exact message the skill printed
 
@@ -20,7 +20,7 @@ For anything larger than a small fix, open an issue before you write the code.
 
 ## Set up
 
-You need Node.js 20 or later and Claude Code. There are no packages to install.
+You need Node.js 20 or later, and Claude Code or the Antigravity CLI. There are no packages to install.
 
 ```bash
 git clone https://github.com/alidaghighi/consultant-skill.git
@@ -34,26 +34,32 @@ To try your copy in a real session without installing it:
 claude --plugin-dir .
 ```
 
-A real consult uses your own Claude plan or API credits. The tests do not call a
+For Antigravity, copy the repository to `.agents/plugins/consultant` in a scratch
+workspace and start `agy` there.
+
+A real consult uses your own plan or API credits. The tests do not call a
 model.
 
 ## Where things are
 
 | Path | Purpose |
 | :- | :- |
-| `skills/consultant/SKILL.md` | What Claude does when the skill runs |
-| `skills/consultant/scripts/consultant.mjs` | Commands, settings, and the model call |
-| `skills/consultant/scripts/transcript.mjs` | Reads the session transcript |
+| `skills/consultant/SKILL.md` | What the agent does when the skill runs |
+| `skills/consultant/scripts/consultant.mjs` | Commands and settings, shared by all tools |
+| `skills/consultant/scripts/conversation.mjs` | Turns a conversation into text for the consultant |
+| `skills/consultant/scripts/hosts/` | One file per tool: finds and reads the conversation, calls the model |
 | `skills/consultant/scripts/models.mjs` | Which models may advise which |
 | `skills/consultant/scripts/consultant-prompt.md` | Instructions for the consultant |
-| `skills/consultant/scripts/guidance.md` | Tells Claude when to consult |
-| `hooks/hooks.json` | Adds the guidance to each session |
+| `skills/consultant/scripts/guidance.md` | Tells the agent when to consult |
+| `hooks/hooks.json`, `hooks.json` | Add the guidance to each session, in Claude Code and Antigravity |
+| `.claude-plugin/`, `.antigravity-plugin/` | Plugin manifests |
 
 ## Send a pull request
 
 1. Keep it to one change.
 2. Add or update a test when you change behavior.
-3. Run `npm test` and `claude plugin validate .`.
+3. Run `npm test`, and `claude plugin validate .` or `agy plugin validate .`.
+   A change to shared code needs a try in both tools. Say if you could not.
 4. If you change a prompt or the guidance, say which models and tasks you tried
    it on and what happened. The tests cannot check this.
 5. Update the README when users will notice the change, and

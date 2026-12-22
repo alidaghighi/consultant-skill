@@ -5,7 +5,8 @@ import { appendFileSync, mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSy
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { consult, guidance, interpret, setModel, status, usesThisTurn } from '../skills/consultant/scripts/consultant.mjs';
+import { usesThisTurn } from '../skills/consultant/scripts/conversation.mjs';
+import { consult, guidance, setModel, status } from '../skills/consultant/scripts/consultant.mjs';
 
 function setup(t, { main = 'claude-sonnet-5-6', settings } = {}) {
   const dir = mkdtempSync(join(tmpdir(), 'consultant-test-'));
@@ -27,15 +28,23 @@ const never = () => assert.fail('the consultant must not be called');
 test('is off until a model is chosen, and off again after off', async (t) => {
   const env = setup(t);
   assert.match(await consult({ env, run: never }), /^Consultant is off/);
-  assert.equal(setModel(env, 'opus'), 'Consultant set to opus');
-  assert.match(status(env), /^Consultant: opus/);
-  setModel(env, 'off');
+  assert.match(await setModel(env, 'opus'), /^Consultant set to opus\n/);
+  assert.match(await status(env), /^Consultant: opus/);
+  await setModel(env, 'off');
   assert.match(await consult({ env, run: never }), /^Consultant is off/);
+});
+
+test('states the risks when it is turned on, not when the model changes', async (t) => {
+  const env = setup(t);
+  assert.match(await setModel(env, 'opus'), /secrets[\s\S]*Prompt injection/);
+  assert.doesNotMatch(await setModel(env, 'fable'), /Prompt injection/);
+  assert.doesNotMatch(await setModel(env, 'off'), /Prompt injection/);
+  assert.match(await setModel(env, 'opus'), /Prompt injection/);
 });
 
 test('sends the full conversation and returns the advice', async (t) => {
   const env = setup(t);
-  setModel(env, 'opus');
+  await setModel(env, 'opus');
   const out = await consult({ env, run: async ({ model, input }) => {
     assert.equal(model, 'opus');
     assert.match(input, /Build the thing/);
@@ -45,23 +54,23 @@ test('sends the full conversation and returns the advice', async (t) => {
   assert.match(out, /claude-opus-5-6\) has reviewed[\s\S]*Do X first\./);
 });
 
-test('ignores the built-in advisor setting, and CONSULTANT_MODEL overrides the saved model', (t) => {
+test('ignores the built-in advisor setting, and CONSULTANT_MODEL overrides the saved model', async (t) => {
   const env = setup(t, { settings: { advisorModel: 'fable' } });
-  assert.match(status(env), /^Consultant: off/);
-  setModel(env, 'sonnet');
-  assert.match(status(env), /^Consultant: sonnet/);
-  assert.match(status({ ...env, CONSULTANT_MODEL: 'opus' }), /^Consultant: opus/);
+  assert.match(await status(env), /^Consultant: off/);
+  await setModel(env, 'sonnet');
+  assert.match(await status(env), /^Consultant: sonnet/);
+  assert.match(await status({ ...env, CONSULTANT_MODEL: 'opus' }), /^Consultant: opus/);
 });
 
 test('refuses a consultant weaker than the main model', async (t) => {
   const env = setup(t, { main: 'claude-opus-5-6' });
-  assert.match(setModel(env, 'sonnet'), /stays inactive/);
+  assert.match(await setModel(env, 'sonnet'), /stays inactive/);
   assert.match(await consult({ env, run: never }), /less capable than the main model/);
 });
 
 test('retries once with shortened tool output when the prompt is too long', async (t) => {
   const env = setup(t);
-  setModel(env, 'opus');
+  await setModel(env, 'opus');
   const sizes = [];
   const out = await consult({ env, run: async ({ input }) => {
     sizes.push(input.length);
@@ -73,25 +82,25 @@ test('retries once with shortened tool output when the prompt is too long', asyn
 });
 
 test('counts only successful consults since the last user prompt', () => {
-  const pair = (id, output) => [
-    { type: 'assistant', message: { content: [{ type: 'tool_use', id, name: 'Bash', input: { command: 'node "C:/x/consultant.mjs" consult' } }] } },
-    { type: 'user', message: { content: [{ type: 'tool_result', tool_use_id: id, content: output }] } },
+  const pair = (id, text) => [
+    { kind: 'call', id, name: 'Bash', input: { command: 'node "C:/x/consultant.mjs" consult' } },
+    { kind: 'result', id, text },
   ];
   const reviewed = 'Consultant (m) has reviewed the conversation.\n\nadvice';
-  const entries = [
-    { type: 'user', message: { content: 'first' } }, ...pair('1', reviewed),
-    { type: 'user', message: { content: 'second' } }, ...pair('2', reviewed),
-    { type: 'user', isMeta: true, message: { content: [{ type: 'text', text: 'skill body' }] } },
+  const items = [
+    { kind: 'user', text: 'first' }, ...pair('1', reviewed),
+    { kind: 'user', text: 'second' }, ...pair('2', reviewed),
+    { kind: 'context', text: 'skill body' },
     ...pair('3', 'Consultant unavailable (overloaded).'), ...pair('4', reviewed),
   ];
-  assert.equal(usesThisTurn(entries), 2);
+  assert.equal(usesThisTurn(items), 2);
 });
 
 test('maxUses stops further consults and survives a model change', async (t) => {
   const env = setup(t);
   const file = join(env.CLAUDE_CONFIG_DIR, 'consultant.json');
   writeFileSync(file, JSON.stringify({ model: 'opus', maxUses: 1 }));
-  setModel(env, 'fable');
+  await setModel(env, 'fable');
   assert.deepEqual(JSON.parse(readFileSync(file, 'utf8')), { model: 'fable', maxUses: 1 });
   const transcript = join(env.CLAUDE_CONFIG_DIR, 'projects', 'p', 's1.jsonl');
   const run = async () => ({ advice: 'ok' });
@@ -106,31 +115,20 @@ test('maxUses stops further consults and survives a model change', async (t) => 
   await assert.rejects(consult({ env, run: never }), /maxUses/);
 });
 
-test('gives timing guidance only while a consultant is set', (t) => {
+test('gives timing guidance only while a consultant is set', async (t) => {
   const env = setup(t);
   assert.equal(guidance(env), '');
-  setModel(env, 'opus');
+  await setModel(env, 'opus');
   assert.match(guidance(env), /BEFORE substantive work/);
 });
 
-test('rejects unknown models and warns about Fable billing', (t) => {
+test('rejects unknown models and warns about Fable billing', async (t) => {
   const env = setup(t);
-  assert.throws(() => setModel(env, 'gpt'), /cannot act as a consultant/);
-  assert.match(setModel(env, 'fable'), /usage credits/);
+  await assert.rejects(setModel(env, 'gpt'), /cannot act as a consultant/);
+  assert.match(await setModel(env, 'fable'), /usage credits/);
 });
 
-test('maps claude -p results to consultant outcomes', () => {
-  assert.equal(interpret({ is_error: true, api_error_status: 404, result: 'x' }).error, 'model_not_found');
-  assert.equal(interpret({ is_error: true, api_error_status: 400, result: 'Prompt is too long' }).error, 'prompt_too_long');
-  assert.equal(interpret({ result: '' }).error, 'unavailable');
-  assert.ok(interpret({ stop_reason: 'refusal', result: '' }).declined);
-  assert.deepEqual(
-    interpret({ result: 'ok', modelUsage: { 'claude-opus-5-6': { inputTokens: 5, cacheReadInputTokens: 2, outputTokens: 3 } } }),
-    { advice: 'ok', model: 'claude-opus-5-6', usage: { input: 7, output: 3 } },
-  );
-});
-
-test('runs when installed through a link', (t) => {
+test('runs when installed through a link', async (t) => {
   const env = setup(t);
   const link = join(env.CLAUDE_CONFIG_DIR, 'linked');
   symlinkSync(fileURLToPath(new URL('../skills/consultant', import.meta.url)), link, 'junction');

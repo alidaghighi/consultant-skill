@@ -1,6 +1,9 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { activeEntries, mainModel, parseEntries, render } from '../skills/consultant/scripts/transcript.mjs';
+import { render } from '../skills/consultant/scripts/conversation.mjs';
+import { interpret, parseTranscript } from '../skills/consultant/scripts/hosts/claude-code.mjs';
+
+const toItems = (entries) => parseTranscript(entries.map((e) => JSON.stringify(e)).join('\n')).items;
 
 const user = (uuid, parentUuid, content, extra = {}) =>
   ({ type: 'user', uuid, parentUuid, message: { content }, ...extra });
@@ -17,7 +20,7 @@ test('keeps every result of parallel tool calls', () => {
     user('r1', 'a1', result('t1', 'FIRST')),
     user('r2', 'a2', result('t2', 'SECOND')),
   ];
-  const text = render(activeEntries(entries));
+  const text = render(toItems(entries));
   assert.match(text, /FIRST/);
   assert.match(text, /SECOND/);
 });
@@ -31,18 +34,18 @@ test('drops rewound branches, subagent messages and pre-compaction history', () 
     user('side', 's', 'SIDECHAIN', { isSidechain: true }),
     user('y', 's', 'CURRENT'),
   ];
-  const text = render(activeEntries(entries));
+  const text = render(toItems(entries));
   assert.match(text, /SUMMARY[\s\S]*CURRENT/);
   assert.doesNotMatch(text, /OLD|REWOUND|SIDECHAIN/);
 });
 
 test('omits thinking and images, marks errors, includes system context', () => {
-  const text = render([
-    { type: 'attachment', uuid: 'z', rendered: [{ content: 'RULES' }] },
-    assistant('a', null, 'm', { type: 'thinking', thinking: 'SECRET' }),
+  const text = render(toItems([
+    { type: 'attachment', uuid: 'z', parentUuid: null, rendered: [{ content: 'RULES' }] },
+    assistant('a', 'z', 'm', { type: 'thinking', thinking: 'SECRET' }),
     assistant('b', 'a', 'm', call('t', 'Bash')),
     user('r', 'b', [{ type: 'tool_result', tool_use_id: 't', is_error: true, content: [{ type: 'text', text: 'boom' }, { type: 'image', source: {} }] }]),
-  ]);
+  ]));
   assert.match(text, /\[system context\]\nRULES/);
   assert.match(text, /\[tool result: Bash \(error\)\]\nboom\n\[image omitted\]/);
   assert.doesNotMatch(text, /SECRET/);
@@ -50,14 +53,28 @@ test('omits thinking and images, marks errors, includes system context', () => {
 
 test('shortens only old tool output', () => {
   const big = 'x'.repeat(5000);
-  const entries = [user('r1', null, result('t1', big)), user('r2', 'r1', result('t2', big))];
-  const text = render(entries, { toolLimit: 100, keepRecent: 1 });
+  const entries = [
+    assistant('a1', null, 'm1', call('t1')), user('r1', 'a1', result('t1', big)),
+    assistant('a2', 'r1', 'm2', call('t2')), user('r2', 'a2', result('t2', big)),
+  ];
+  const text = render(toItems(entries), { toolLimit: 100, keepRecent: 1 });
   assert.match(text, /4900 characters cut/);
   assert.ok(text.includes(big));
 });
 
 test('tolerates a half-written last line and finds the main model', () => {
-  const entries = parseEntries(`${JSON.stringify(assistant('a', null, 'm', call('t')))}\n{"type":"us`);
-  assert.equal(entries.length, 1);
-  assert.equal(mainModel(entries), 'claude-sonnet-5-6');
+  const { items, mainModel } = parseTranscript(`${JSON.stringify(assistant('a', null, 'm', call('t')))}\n{"type":"us`);
+  assert.equal(items.length, 1);
+  assert.equal(mainModel, 'claude-sonnet-5-6');
+});
+
+test('maps claude -p results to consultant outcomes', () => {
+  assert.equal(interpret({ is_error: true, api_error_status: 404, result: 'x' }).error, 'model_not_found');
+  assert.equal(interpret({ is_error: true, api_error_status: 400, result: 'Prompt is too long' }).error, 'prompt_too_long');
+  assert.equal(interpret({ result: '' }).error, 'unavailable');
+  assert.ok(interpret({ stop_reason: 'refusal', result: '' }).declined);
+  assert.deepEqual(
+    interpret({ result: 'ok', modelUsage: { 'claude-opus-5-6': { inputTokens: 5, cacheReadInputTokens: 2, outputTokens: 3 } } }),
+    { advice: 'ok', model: 'claude-opus-5-6', usage: { input: 7, output: 3 } },
+  );
 });

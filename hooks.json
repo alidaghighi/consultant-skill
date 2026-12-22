@@ -1,0 +1,11 @@
+{
+  "consultant-guidance": {
+    "SessionStart": [
+      {
+        "type": "command",
+        "command": "node ./skills/consultant/scripts/consultant.mjs guidance",
+        "timeout": 10
+      }
+    ]
+  }
+}
