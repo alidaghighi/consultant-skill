@@ -5,10 +5,10 @@ import { mkdirSync, mkdtempSync, rmSync, symlinkSync, writeFileSync } from 'node
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { consult, interpret, setModel, status } from '../skills/advisor/scripts/advisor.mjs';
+import { consult, interpret, setModel, status } from '../skills/consultant/scripts/consultant.mjs';
 
 function setup(t, { main = 'claude-sonnet-5-6', settings } = {}) {
-  const dir = mkdtempSync(join(tmpdir(), 'advisor-test-'));
+  const dir = mkdtempSync(join(tmpdir(), 'consultant-test-'));
   t.after(() => rmSync(dir, { recursive: true, force: true }));
   mkdirSync(join(dir, 'projects', 'p'), { recursive: true });
   const lines = [
@@ -22,15 +22,15 @@ function setup(t, { main = 'claude-sonnet-5-6', settings } = {}) {
   if (settings) writeFileSync(join(dir, 'settings.json'), JSON.stringify(settings));
   return { CLAUDE_CONFIG_DIR: dir, CLAUDE_CODE_SESSION_ID: 's1' };
 }
-const never = () => assert.fail('the advisor must not be called');
+const never = () => assert.fail('the consultant must not be called');
 
 test('is off until a model is chosen, and off again after off', async (t) => {
   const env = setup(t);
-  assert.match(await consult({ env, run: never }), /^Advisor is off/);
-  assert.equal(setModel(env, 'opus'), 'Advisor set to opus');
-  assert.match(status(env), /^Advisor: opus/);
+  assert.match(await consult({ env, run: never }), /^Consultant is off/);
+  assert.equal(setModel(env, 'opus'), 'Consultant set to opus');
+  assert.match(status(env), /^Consultant: opus/);
   setModel(env, 'off');
-  assert.match(await consult({ env, run: never }), /^Advisor is off/);
+  assert.match(await consult({ env, run: never }), /^Consultant is off/);
 });
 
 test('sends the full conversation and returns the advice', async (t) => {
@@ -45,15 +45,15 @@ test('sends the full conversation and returns the advice', async (t) => {
   assert.match(out, /claude-opus-5-6\) has reviewed[\s\S]*Do X first\./);
 });
 
-test('uses advisorModel from settings, but an explicit off wins', async (t) => {
+test('ignores the built-in advisor setting, and CONSULTANT_MODEL overrides the saved model', (t) => {
   const env = setup(t, { settings: { advisorModel: 'fable' } });
-  assert.match(status(env), /^Advisor: fable/);
-  setModel(env, 'off');
-  assert.match(status(env), /^Advisor: off/);
-  assert.match(status({ ...env, ADVISOR_MODEL: 'opus' }), /^Advisor: opus/);
+  assert.match(status(env), /^Consultant: off/);
+  setModel(env, 'sonnet');
+  assert.match(status(env), /^Consultant: sonnet/);
+  assert.match(status({ ...env, CONSULTANT_MODEL: 'opus' }), /^Consultant: opus/);
 });
 
-test('refuses an advisor weaker than the main model', async (t) => {
+test('refuses a consultant weaker than the main model', async (t) => {
   const env = setup(t, { main: 'claude-opus-5-6' });
   assert.match(setModel(env, 'sonnet'), /stays inactive/);
   assert.match(await consult({ env, run: never }), /less capable than the main model/);
@@ -74,11 +74,11 @@ test('retries once with shortened tool output when the prompt is too long', asyn
 
 test('rejects unknown models and warns about Fable billing', (t) => {
   const env = setup(t);
-  assert.throws(() => setModel(env, 'gpt'), /cannot act as an advisor/);
+  assert.throws(() => setModel(env, 'gpt'), /cannot act as a consultant/);
   assert.match(setModel(env, 'fable'), /usage credits/);
 });
 
-test('maps claude -p results to advisor outcomes', () => {
+test('maps claude -p results to consultant outcomes', () => {
   assert.equal(interpret({ is_error: true, api_error_status: 404, result: 'x' }).error, 'model_not_found');
   assert.equal(interpret({ is_error: true, api_error_status: 400, result: 'Prompt is too long' }).error, 'prompt_too_long');
   assert.equal(interpret({ result: '' }).error, 'unavailable');
@@ -88,9 +88,9 @@ test('maps claude -p results to advisor outcomes', () => {
 test('runs when installed through a link', (t) => {
   const env = setup(t);
   const link = join(env.CLAUDE_CONFIG_DIR, 'linked');
-  symlinkSync(fileURLToPath(new URL('../skills/advisor', import.meta.url)), link, 'junction');
-  const out = execFileSync(process.execPath, [join(link, 'scripts', 'advisor.mjs'), 'status'], {
-    env: { ...process.env, ADVISOR_MODEL: '', ...env }, encoding: 'utf8',
+  symlinkSync(fileURLToPath(new URL('../skills/consultant', import.meta.url)), link, 'junction');
+  const out = execFileSync(process.execPath, [join(link, 'scripts', 'consultant.mjs'), 'status'], {
+    env: { ...process.env, CONSULTANT_MODEL: '', ...env }, encoding: 'utf8',
   });
-  assert.match(out, /^Advisor: off/);
+  assert.match(out, /^Consultant: off/);
 });

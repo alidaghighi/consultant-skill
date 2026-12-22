@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { checkPairing, isAdvisorName } from '../skills/advisor/scripts/models.mjs';
+import { checkPairing, isConsultantName } from '../skills/consultant/scripts/models.mjs';
 
 const pairs = [
   ['claude-haiku-4-5-20251001', 'claude-haiku-5-5', 'ok'],
@@ -19,15 +19,15 @@ const pairs = [
   ['claude-sonnet-9', 'opus', 'unknown'],
   [null, 'opus', 'unknown'],
 ];
-for (const [main, advisor, expected] of pairs) {
-  test(`${main} + ${advisor}: ${expected}`, () => {
-    assert.equal(checkPairing(main, advisor), expected);
+for (const [main, consultant, expected] of pairs) {
+  test(`${main} + ${consultant}: ${expected}`, () => {
+    assert.equal(checkPairing(main, consultant), expected);
   });
 }
 
-test('validates advisor names', () => {
-  for (const ok of ['opus', 'fable', 'sonnet', 'claude-haiku-5-5']) assert.ok(isAdvisorName(ok), ok);
+test('validates consultant names', () => {
+  for (const ok of ['opus', 'fable', 'sonnet', 'claude-haiku-5-5']) assert.ok(isConsultantName(ok), ok);
   for (const bad of ['gpt', '--tools', 'claude-haiku-4-5', 'toString', 'claude-x & calc']) {
-    assert.ok(!isAdvisorName(bad), bad);
+    assert.ok(!isConsultantName(bad), bad);
   }
 });

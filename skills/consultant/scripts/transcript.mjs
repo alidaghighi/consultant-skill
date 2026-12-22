@@ -1,5 +1,5 @@
 // Reads a Claude Code session transcript (.jsonl) and renders the active
-// conversation as plain text for the advisor.
+// conversation as plain text for the consultant.
 import { existsSync, readdirSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 
@@ -85,7 +85,7 @@ function shorten(text, limit) {
 }
 
 // With toolLimit set, long tool calls and results are shortened, except in the
-// most recent entries, which matter most to the advisor.
+// most recent entries, which matter most to the consultant.
 export function render(entries, { toolLimit = Infinity, keepRecent = 10 } = {}) {
   const names = new Map();
   const out = [];

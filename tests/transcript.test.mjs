@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { activeEntries, mainModel, parseEntries, render } from '../skills/advisor/scripts/transcript.mjs';
+import { activeEntries, mainModel, parseEntries, render } from '../skills/consultant/scripts/transcript.mjs';
 
 const user = (uuid, parentUuid, content, extra = {}) =>
   ({ type: 'user', uuid, parentUuid, message: { content }, ...extra });

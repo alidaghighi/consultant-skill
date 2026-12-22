@@ -1,21 +1,21 @@
 #!/usr/bin/env node
-// Usage: advisor.mjs consult | status | off | <model>
+// Usage: consultant.mjs consult | status | off | <model>
 import { spawn } from 'node:child_process';
 import { randomBytes } from 'node:crypto';
 import { mkdirSync, readFileSync, realpathSync, writeFileSync } from 'node:fs';
 import { homedir, tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
-import { ALIAS_NAMES, checkPairing, isAdvisorName } from './models.mjs';
+import { ALIAS_NAMES, checkPairing, isConsultantName } from './models.mjs';
 import { findTranscript, loadConversation, mainModel, render } from './transcript.mjs';
 
-const PROMPT_FILE = join(dirname(fileURLToPath(import.meta.url)), 'advisor-prompt.md');
+const PROMPT_FILE = join(dirname(fileURLToPath(import.meta.url)), 'consultant-prompt.md');
 const TIMEOUT_MS = 9 * 60 * 1000; // Below the Bash tool's 10-minute limit.
 const MAX_STDIN_BYTES = 9.5 * 1024 * 1024; // `claude -p` rejects more than 10MB.
 const TRIMMED_TOOL_CHARS = 2000;
 
 const configDir = (env) => env.CLAUDE_CONFIG_DIR || join(homedir(), '.claude');
-const configFile = (env) => join(configDir(env), 'advisor-skill.json');
+const configFile = (env) => join(configDir(env), 'consultant.json');
 
 function readJson(file) {
   try {
@@ -26,13 +26,10 @@ function readJson(file) {
   }
 }
 
-// ADVISOR_MODEL covers one session, like the --advisor flag did. The built-in
-// tool's advisorModel setting is the fallback, so an existing choice carries over.
-export function advisorModel(env) {
-  const model =
-    env.ADVISOR_MODEL ||
-    readJson(configFile(env)).model ||
-    readJson(join(configDir(env), 'settings.json')).advisorModel;
+// CONSULTANT_MODEL covers one session. The built-in advisor's settings are
+// deliberately not read, so the two stay independent.
+export function consultantModel(env) {
+  const model = env.CONSULTANT_MODEL || readJson(configFile(env)).model;
   return !model || model === 'off' ? null : model;
 }
 
@@ -81,7 +78,7 @@ export function runClaude({ model, input, env }) {
   });
 }
 
-// Maps a `claude -p` result to the error codes the built-in advisor reported.
+// Maps a `claude -p` result to the error codes the built-in consultant reported.
 export function interpret(result) {
   const text = String(result.result ?? '').trim();
   if (result.stop_reason === 'refusal') return { declined: true, detail: text };
@@ -102,16 +99,16 @@ function buildInput(transcript) {
 }
 
 export async function consult({ env, run = runClaude }) {
-  const model = advisorModel(env);
-  if (!model) return 'Advisor is off. Continue without it, and do not consult it again this session unless the user turns it on.';
-  if (!isAdvisorName(model)) return `Advisor unavailable (model_not_found): "${model}" cannot act as an advisor.`;
+  const model = consultantModel(env);
+  if (!model) return 'Consultant is off. Continue without it, and do not consult it again this session unless the user turns it on.';
+  if (!isConsultantName(model)) return `Consultant unavailable (model_not_found): "${model}" cannot act as a consultant.`;
 
   const file = findTranscript(configDir(env), env.CLAUDE_CODE_SESSION_ID);
-  if (!file) return 'Advisor unavailable (unavailable): no transcript found for this session.';
+  if (!file) return 'Consultant unavailable (unavailable): no transcript found for this session.';
   const entries = loadConversation(file);
   const main = mainModel(entries);
   if (checkPairing(main, model) === 'too-weak') {
-    return `Advisor unavailable: ${model} is less capable than the main model ${main}. Continue without it. The user can pick another with /advisor.`;
+    return `Consultant unavailable: ${model} is less capable than the main model ${main}. Continue without it. The user can pick another with /consultant.`;
   }
 
   let trimmed = false;
@@ -127,10 +124,10 @@ export async function consult({ env, run = runClaude }) {
     result = await run({ model, input, env });
   }
 
-  if (result.declined) return `Advisor declined to advise on this request\n${result.detail}`.trim();
-  if (result.error) return `Advisor unavailable (${result.error}). Continue without it.\n${result.detail}`.trim();
+  if (result.declined) return `Consultant declined to advise on this request\n${result.detail}`.trim();
+  if (result.error) return `Consultant unavailable (${result.error}). Continue without it.\n${result.detail}`.trim();
   const note = trimmed ? ' Older tool output was shortened to fit.' : '';
-  return `Advisor (${result.model || model}) has reviewed the conversation.${note}\n\n${result.advice}`;
+  return `Consultant (${result.model || model}) has reviewed the conversation.${note}\n\n${result.advice}`;
 }
 
 function currentMain(env) {
@@ -146,31 +143,31 @@ function pairingNote(env, model) {
 }
 
 export function status(env) {
-  const model = advisorModel(env);
+  const model = consultantModel(env);
   const accepted = `Accepted: ${ALIAS_NAMES.join(', ')}, a full model ID, or off.`;
   return model
-    ? `Advisor: ${model}. ${accepted}${pairingNote(env, model)}`
-    : `Advisor: off. ${accepted}`;
+    ? `Consultant: ${model}. ${accepted}${pairingNote(env, model)}`
+    : `Consultant: off. ${accepted}`;
 }
 
 export function setModel(env, choice) {
-  if (choice !== 'off' && !isAdvisorName(choice)) {
-    throw new Error(`"${choice}" cannot act as an advisor. Use ${ALIAS_NAMES.join(', ')}, a full model ID such as claude-opus-5-6, or off.`);
+  if (choice !== 'off' && !isConsultantName(choice)) {
+    throw new Error(`"${choice}" cannot act as a consultant. Use ${ALIAS_NAMES.join(', ')}, a full model ID such as claude-opus-5-6, or off.`);
   }
   saveModel(env, choice);
-  const override = env.ADVISOR_MODEL && env.ADVISOR_MODEL !== choice
-    ? `\nADVISOR_MODEL=${env.ADVISOR_MODEL} still overrides this in the current session.`
+  const override = env.CONSULTANT_MODEL && env.CONSULTANT_MODEL !== choice
+    ? `\nCONSULTANT_MODEL=${env.CONSULTANT_MODEL} still overrides this in the current session.`
     : '';
-  if (choice === 'off') return `Advisor turned off${override}`;
+  if (choice === 'off') return `Consultant turned off${override}`;
   const credits = /fable|mythos/.test(choice)
     ? '\nOn some plans this model bills to usage credits, and the skill\'s calls are billed without a consent prompt.'
     : '';
-  return `Advisor set to ${choice}${pairingNote(env, choice)}${credits}${override}`;
+  return `Consultant set to ${choice}${pairingNote(env, choice)}${credits}${override}`;
 }
 
 async function main([command = 'status', ...rest]) {
   if (command === 'consult') return consult({ env: process.env });
-  if (rest.length) throw new Error('Usage: advisor.mjs consult | status | off | <model>');
+  if (rest.length) throw new Error('Usage: consultant.mjs consult | status | off | <model>');
   if (command === 'status') return status(process.env);
   return setModel(process.env, command);
 }

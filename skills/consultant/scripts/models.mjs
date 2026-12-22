@@ -1,5 +1,5 @@
 // Pairing rules from https://code.claude.com/docs/en/advisor#choose-an-advisor-model:
-// an advisor must rank at or above the main model.
+// a consultant must rank at or above the main model.
 
 const ALIASES = { fable: 'claude-fable-5-2', opus: 'claude-opus-5-6', sonnet: 'claude-sonnet-5-6' };
 export const ALIAS_NAMES = Object.keys(ALIASES);
@@ -23,13 +23,13 @@ export function rank(model) {
   }
 }
 
-export function isAdvisorName(model) {
+export function isConsultantName(model) {
   return (Object.hasOwn(ALIASES, model) || /^claude-[a-z0-9.-]+(\[1m\])?$/.test(model)) && rank(model) !== 0;
 }
 
 // 'ok', 'too-weak', or 'unknown' when either model is not in the table.
-export function checkPairing(main, advisor) {
-  const [m, a] = [rank(main ?? ''), rank(advisor)];
+export function checkPairing(main, consultant) {
+  const [m, a] = [rank(main ?? ''), rank(consultant)];
   if (m === null || a === null) return 'unknown';
   return a >= m ? 'ok' : 'too-weak';
 }
