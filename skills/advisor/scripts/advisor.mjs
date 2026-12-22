@@ -1,0 +1,185 @@
+#!/usr/bin/env node
+// Usage: advisor.mjs consult | status | off | <model>
+import { spawn } from 'node:child_process';
+import { randomBytes } from 'node:crypto';
+import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { homedir, tmpdir } from 'node:os';
+import { dirname, join } from 'node:path';
+import { fileURLToPath, pathToFileURL } from 'node:url';
+import { ALIAS_NAMES, checkPairing, isAdvisorName } from './models.mjs';
+import { findTranscript, loadConversation, mainModel, render } from './transcript.mjs';
+
+const PROMPT_FILE = join(dirname(fileURLToPath(import.meta.url)), 'advisor-prompt.md');
+const TIMEOUT_MS = 9 * 60 * 1000; // Below the Bash tool's 10-minute limit.
+const MAX_STDIN_BYTES = 9.5 * 1024 * 1024; // `claude -p` rejects more than 10MB.
+const TRIMMED_TOOL_CHARS = 2000;
+
+const configDir = (env) => env.CLAUDE_CONFIG_DIR || join(homedir(), '.claude');
+const configFile = (env) => join(configDir(env), 'advisor-skill.json');
+
+function readJson(file) {
+  try {
+    return JSON.parse(readFileSync(file, 'utf8'));
+  } catch (error) {
+    if (error.code === 'ENOENT') return {};
+    throw new Error(`Cannot read ${file}: ${error.message}`);
+  }
+}
+
+// ADVISOR_MODEL covers one session, like the --advisor flag did. The built-in
+// tool's advisorModel setting is the fallback, so an existing choice carries over.
+export function advisorModel(env) {
+  const model =
+    env.ADVISOR_MODEL ||
+    readJson(configFile(env)).model ||
+    readJson(join(configDir(env), 'settings.json')).advisorModel;
+  return !model || model === 'off' ? null : model;
+}
+
+function saveModel(env, model) {
+  mkdirSync(configDir(env), { recursive: true });
+  writeFileSync(configFile(env), `${JSON.stringify({ model }, null, 2)}\n`);
+}
+
+export function runClaude({ model, input, env }) {
+  return new Promise((resolve) => {
+    const args = [
+      '-p', '--model', model,
+      '--system-prompt-file', PROMPT_FILE,
+      '--tools', '', '--strict-mcp-config', '--safe-mode',
+      '--no-session-persistence', '--output-format', 'json',
+    ];
+    const child = spawn(env.CLAUDE_CODE_EXECPATH || 'claude', args, {
+      cwd: tmpdir(),
+      env: { ...env, CLAUDE_CODE_DISABLE_ADVISOR_TOOL: '1' },
+      windowsHide: true,
+    });
+    let stdout = '';
+    let stderr = '';
+    let timedOut = false;
+    const timer = setTimeout(() => {
+      timedOut = true;
+      child.kill();
+    }, TIMEOUT_MS);
+    child.stdout.setEncoding('utf8').on('data', (d) => (stdout += d));
+    child.stderr.setEncoding('utf8').on('data', (d) => (stderr += d));
+    child.stdin.on('error', () => {}); // An early exit is reported by 'close'.
+    child.on('error', (error) => {
+      clearTimeout(timer);
+      resolve({ error: 'unavailable', detail: error.message });
+    });
+    child.on('close', () => {
+      clearTimeout(timer);
+      if (timedOut) return resolve({ error: 'execution_time_exceeded', detail: '' });
+      try {
+        resolve(interpret(JSON.parse(stdout)));
+      } catch {
+        resolve({ error: 'unavailable', detail: (stderr || stdout).trim().slice(0, 500) });
+      }
+    });
+    child.stdin.end(input);
+  });
+}
+
+// Maps a `claude -p` result to the error codes the built-in advisor reported.
+export function interpret(result) {
+  const text = String(result.result ?? '').trim();
+  if (result.stop_reason === 'refusal') return { declined: true, detail: text };
+  if (result.is_error || !text) {
+    const byStatus = { 404: 'model_not_found', 413: 'prompt_too_long', 429: 'too_many_requests', 529: 'overloaded' };
+    const error = /prompt is too long/i.test(text)
+      ? 'prompt_too_long'
+      : byStatus[result.api_error_status] ?? 'unavailable';
+    return { error, detail: text };
+  }
+  return { advice: text, model: Object.keys(result.modelUsage ?? {}).join(', ') };
+}
+
+function buildInput(transcript) {
+  // A random tag keeps transcript content from closing the quoted block.
+  const tag = `transcript-${randomBytes(6).toString('hex')}`;
+  return `The executor is consulting you now. Its conversation so far:\n\n<${tag}>\n${transcript}\n</${tag}>\n\nGive the executor your advice for this point in the task.`;
+}
+
+export async function consult({ env, run = runClaude }) {
+  const model = advisorModel(env);
+  if (!model) return 'Advisor is off. Continue without it, and do not consult it again this session unless the user turns it on.';
+  if (!isAdvisorName(model)) return `Advisor unavailable (model_not_found): "${model}" cannot act as an advisor.`;
+
+  const file = findTranscript(configDir(env), env.CLAUDE_CODE_SESSION_ID);
+  if (!file) return 'Advisor unavailable (unavailable): no transcript found for this session.';
+  const entries = loadConversation(file);
+  const main = mainModel(entries);
+  if (checkPairing(main, model) === 'too-weak') {
+    return `Advisor unavailable: ${model} is less capable than the main model ${main}. Continue without it. The user can pick another with /advisor.`;
+  }
+
+  let trimmed = false;
+  let input = buildInput(render(entries));
+  const trim = () => {
+    trimmed = true;
+    input = buildInput(render(entries, { toolLimit: TRIMMED_TOOL_CHARS }));
+  };
+  if (Buffer.byteLength(input) > MAX_STDIN_BYTES) trim();
+  let result = await run({ model, input, env });
+  if (result.error === 'prompt_too_long' && !trimmed) {
+    trim();
+    result = await run({ model, input, env });
+  }
+
+  if (result.declined) return `Advisor declined to advise on this request\n${result.detail}`.trim();
+  if (result.error) return `Advisor unavailable (${result.error}). Continue without it.\n${result.detail}`.trim();
+  const note = trimmed ? ' Older tool output was shortened to fit.' : '';
+  return `Advisor (${result.model || model}) has reviewed the conversation.${note}\n\n${result.advice}`;
+}
+
+function currentMain(env) {
+  const file = findTranscript(configDir(env), env.CLAUDE_CODE_SESSION_ID);
+  return file && mainModel(loadConversation(file));
+}
+
+function pairingNote(env, model) {
+  const main = currentMain(env);
+  return checkPairing(main, model) === 'too-weak'
+    ? `\n${model} is less capable than the current main model ${main}, so it stays inactive until you switch with /model.`
+    : '';
+}
+
+export function status(env) {
+  const model = advisorModel(env);
+  const accepted = `Accepted: ${ALIAS_NAMES.join(', ')}, a full model ID, or off.`;
+  return model
+    ? `Advisor: ${model}. ${accepted}${pairingNote(env, model)}`
+    : `Advisor: off. ${accepted}`;
+}
+
+export function setModel(env, choice) {
+  if (choice !== 'off' && !isAdvisorName(choice)) {
+    throw new Error(`"${choice}" cannot act as an advisor. Use ${ALIAS_NAMES.join(', ')}, a full model ID such as claude-opus-5-6, or off.`);
+  }
+  saveModel(env, choice);
+  const override = env.ADVISOR_MODEL && env.ADVISOR_MODEL !== choice
+    ? `\nADVISOR_MODEL=${env.ADVISOR_MODEL} still overrides this in the current session.`
+    : '';
+  if (choice === 'off') return `Advisor turned off${override}`;
+  const credits = /fable|mythos/.test(choice)
+    ? '\nOn some plans this model bills to usage credits, and the skill\'s calls are billed without a consent prompt.'
+    : '';
+  return `Advisor set to ${choice}${pairingNote(env, choice)}${credits}${override}`;
+}
+
+async function main([command = 'status', ...rest]) {
+  if (command === 'consult') return consult({ env: process.env });
+  if (rest.length) throw new Error('Usage: advisor.mjs consult | status | off | <model>');
+  if (command === 'status') return status(process.env);
+  return setModel(process.env, command);
+}
+
+if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
+  try {
+    console.log(await main(process.argv.slice(2)));
+  } catch (error) {
+    console.error(error.message);
+    process.exitCode = 1;
+  }
+}
