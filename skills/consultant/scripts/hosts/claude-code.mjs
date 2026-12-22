@@ -1,0 +1,169 @@
+// Claude Code: reads its session transcript and calls models with `claude -p`.
+import { existsSync, readdirSync, readFileSync } from 'node:fs';
+import { homedir, tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { parseLines } from '../conversation.mjs';
+import { ALIAS_NAMES, isConsultantName } from '../models.mjs';
+import { runProcess } from '../process.mjs';
+
+export const maxInputBytes = 9.5 * 1024 * 1024; // `claude -p` rejects more than 10MB.
+
+const configDir = (env) => env.CLAUDE_CONFIG_DIR || join(homedir(), '.claude');
+export const configFile = (env) => join(configDir(env), 'consultant.json');
+
+export function findTranscript(env) {
+  const projects = join(configDir(env), 'projects');
+  const sessionId = env.CLAUDE_CODE_SESSION_ID;
+  if (!sessionId || !existsSync(projects)) return null;
+  for (const dir of readdirSync(projects)) {
+    const file = join(projects, dir, `${sessionId}.jsonl`);
+    if (existsSync(file)) return file;
+  }
+  return null;
+}
+
+export function parseTranscript(text) {
+  const entries = activeEntries(parseLines(text));
+  const last = entries.findLast(
+    (e) => e.type === 'assistant' && e.message?.model?.startsWith('claude-'));
+  return { items: toItems(entries), mainModel: last?.message.model ?? null };
+}
+
+const isMessage = (e) => e.type === 'user' || e.type === 'assistant';
+const blocksOf = (e) =>
+  Array.isArray(e.message?.content) ? e.message.content : [];
+
+// The file keeps rewound branches and pre-compaction history. Walking parent
+// links back from the newest message yields only what the main model sees: a
+// compaction boundary has no parent, so the walk stops there.
+function activeEntries(entries) {
+  const main = entries.filter((e) => e.uuid && !e.isSidechain);
+  const byId = new Map(main.map((e) => [e.uuid, e]));
+  const keep = new Set();
+  let current = main.findLast(isMessage);
+  while (current && !keep.has(current.uuid)) {
+    keep.add(current.uuid);
+    current = byId.get(current.parentUuid);
+  }
+
+  // Parallel tool calls fork the chain, so the walk misses sibling results.
+  const messageIds = new Set();
+  for (const e of main) {
+    if (keep.has(e.uuid) && e.type === 'assistant') messageIds.add(e.message.id);
+  }
+  const toolIds = new Set();
+  for (const e of main) {
+    if (e.type !== 'assistant') continue;
+    if (e.message.id && messageIds.has(e.message.id)) keep.add(e.uuid);
+    if (!keep.has(e.uuid)) continue;
+    for (const b of blocksOf(e)) if (b.type === 'tool_use') toolIds.add(b.id);
+  }
+  for (const e of main) {
+    if (blocksOf(e).some((b) => b.type === 'tool_result' && toolIds.has(b.tool_use_id))) {
+      keep.add(e.uuid);
+    }
+  }
+  return main.filter((e) => keep.has(e.uuid));
+}
+
+function contentText(content) {
+  if (typeof content === 'string') return content;
+  if (!Array.isArray(content)) return '';
+  return content
+    .map((b) => (b.type === 'text' ? b.text : `[${b.type} omitted]`))
+    .join('\n');
+}
+
+function toItems(entries) {
+  const items = [];
+  for (const e of entries) {
+    if (e.type === 'attachment') {
+      const text = contentText(e.rendered?.flatMap?.((m) =>
+        typeof m.content === 'string' ? [{ type: 'text', text: m.content }] : m.content ?? []));
+      if (text) items.push({ kind: 'context', text });
+      continue;
+    }
+    if (!isMessage(e)) continue;
+    const kind = e.isMeta ? 'context' : e.type;
+    if (typeof e.message.content === 'string') {
+      items.push({ kind, text: e.message.content });
+      continue;
+    }
+    for (const b of blocksOf(e)) {
+      if (b.type === 'text') {
+        items.push({ kind, text: b.text });
+      } else if (b.type === 'tool_use') {
+        items.push({ kind: 'call', id: b.id, name: b.name, input: b.input });
+      } else if (b.type === 'tool_result') {
+        items.push({ kind: 'result', id: b.tool_use_id, text: contentText(b.content), error: b.is_error });
+      } else if (!b.type.includes('thinking')) {
+        items.push({ kind, text: `[${b.type} omitted]` });
+      }
+    }
+  }
+  return items;
+}
+
+export async function run({ model, promptFile, input, env, timeout }) {
+  const args = [
+    '-p', '--model', model,
+    '--system-prompt-file', promptFile,
+    '--tools', '', '--strict-mcp-config', '--safe-mode',
+    '--no-session-persistence', '--output-format', 'json',
+  ];
+  const { stdout, stderr, timedOut } = await runProcess(env.CLAUDE_CODE_EXECPATH || 'claude', args, {
+    input,
+    timeout,
+    cwd: tmpdir(),
+    env: {
+      ...env,
+      CLAUDE_CODE_DISABLE_ADVISOR_TOOL: '1',
+      // Consults never share a cached prefix, so a cache write is pure cost.
+      DISABLE_PROMPT_CACHING: '1',
+    },
+  });
+  if (timedOut) return { error: 'execution_time_exceeded', detail: '' };
+  try {
+    return interpret(JSON.parse(stdout));
+  } catch {
+    return { error: 'unavailable', detail: (stderr || stdout).trim().slice(0, 500) };
+  }
+}
+
+// Maps a `claude -p` result to the error codes the built-in advisor reported.
+export function interpret(result) {
+  const text = String(result.result ?? '').trim();
+  if (result.stop_reason === 'refusal') return { declined: true, detail: text };
+  if (result.is_error || !text) {
+    const byStatus = { 404: 'model_not_found', 413: 'prompt_too_long', 429: 'too_many_requests', 529: 'overloaded' };
+    const error = /prompt is too long/i.test(text)
+      ? 'prompt_too_long'
+      : byStatus[result.api_error_status] ?? 'unavailable';
+    return { error, detail: text };
+  }
+  const used = Object.values(result.modelUsage ?? {});
+  const sum = (key) => used.reduce((total, u) => total + (u[key] ?? 0), 0);
+  return {
+    advice: text,
+    model: Object.keys(result.modelUsage ?? {}).join(', '),
+    usage: {
+      input: sum('inputTokens') + sum('cacheReadInputTokens') + sum('cacheCreationInputTokens'),
+      output: sum('outputTokens'),
+    },
+  };
+}
+
+export async function acceptedModels() {
+  return `${ALIAS_NAMES.join(', ')}, a full model ID, or off`;
+}
+
+export async function checkModel(model) {
+  return isConsultantName(model);
+}
+
+export const modelNote = (model) =>
+  /fable|mythos/.test(model)
+    ? 'On some plans this model bills to usage credits, and the skill\'s calls are billed without a consent prompt.'
+    : '';
+
+export const formatGuidance = (text) => text;
