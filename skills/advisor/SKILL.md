@@ -23,9 +23,10 @@ node "${CLAUDE_SKILL_DIR}/scripts/advisor.mjs" consult
 
 ## Consult
 
-1. If this is a completion check, save the work first: write the file, or commit if the user asked for commits. The call can take minutes.
-2. Run the `consult` command in the foreground, on its own, with `timeout: 600000`. The script reads the conversation from the session transcript, so do not summarize it or pass any text.
-3. Tell the user in one line that the advisor reviewed the work, declined, or was unavailable. Then continue the task.
+1. In a subagent, stop here: the script would send the main conversation instead of yours. Continue without the advisor.
+2. If this is a completion check, save the work first: write the file, or commit if the user asked for commits. The call can take minutes.
+3. Run the `consult` command in the foreground, on its own, with `timeout: 600000`. The script reads the conversation from the session transcript, so do not summarize it or pass any text.
+4. Tell the user in one line that the advisor reviewed the work, declined, or was unavailable. Then continue the task.
 
 If the advisor is off, unavailable, or declines, carry on without it. Do not retry in a loop, and never change the advisor model unless the user asks.
 
