@@ -184,3 +184,14 @@ test('gives the agent the guidance as soon as the consultant is turned on', asyn
   assert.doesNotMatch(await setModel(env, 'fable'), /For the agent only/);
   assert.doesNotMatch(await setModel(env, 'off'), /For the agent only/);
 });
+
+test('tells the user at session start when the consultant is inactive', async (t) => {
+  const env = setup(t);
+  await setModel(env, 'sonnet');
+  const start = (model) => guidance(env, { hook_event_name: 'SessionStart', model });
+  const { systemMessage, hookSpecificOutput } = JSON.parse(start('claude-opus-5-6'));
+  assert.match(systemMessage, /sonnet is less capable than the main model claude-opus-5-6/);
+  assert.match(hookSpecificOutput.additionalContext, /BEFORE substantive work/);
+  assert.match(start('claude-haiku-5-5'), /^## Consultant/);
+  assert.match(start(undefined), /^## Consultant/);
+});

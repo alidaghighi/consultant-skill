@@ -3,7 +3,7 @@ import { existsSync, readdirSync, readFileSync } from 'node:fs';
 import { homedir, tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { parseLines } from '../conversation.mjs';
-import { ALIAS_NAMES, family, isConsultantName } from '../models.mjs';
+import { ALIAS_NAMES, checkPairing, family, isConsultantName } from '../models.mjs';
 import { runProcess } from '../process.mjs';
 
 export const maxInputBytes = 9.5 * 1024 * 1024; // `claude -p` rejects more than 10MB.
@@ -235,8 +235,16 @@ export const modelNote = (model) =>
 const subagentNote = (id) => `You are a subagent with the ID ${id}. Without that ID the consultant would review the main conversation instead of yours. If you have the Skill tool, use the argument \`consult --agent ${id}\` wherever the text above says \`consult\`. Otherwise, continue without the consultant.`;
 
 // `input` is what Claude Code passes to the hook that runs this.
-export function formatGuidance(text, input = {}) {
-  if (!text || input.hook_event_name !== 'SubagentStart') return text;
+export function formatGuidance(text, input = {}, model = null) {
+  if (!text) return '';
+  if (input.hook_event_name !== 'SubagentStart') {
+    if (checkPairing(input.model, model) !== 'too-weak') return text;
+    // Keep the guidance: the user may switch the main model later.
+    return JSON.stringify({
+      systemMessage: `The consultant ${model} is less capable than the main model ${input.model}, so it is inactive. Pick another with /consultant, or switch with /model.`,
+      hookSpecificOutput: { hookEventName: 'SessionStart', additionalContext: text },
+    });
+  }
   return JSON.stringify({
     hookSpecificOutput: {
       hookEventName: 'SubagentStart',

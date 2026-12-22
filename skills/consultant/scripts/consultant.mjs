@@ -137,9 +137,8 @@ export async function status(env, host = detectHost(env)) {
 // Tells the agent when to consult. Empty while the consultant is off.
 export function guidance(env, input = {}, host = detectHost(env)) {
   // The consultant itself also runs in a session with this plugin installed.
-  const on = !env.CONSULTANT_CHILD && consultantModel({ env, host });
-  return host.formatGuidance(
-    on ? guidanceText() : '', input);
+  const model = env.CONSULTANT_CHILD ? null : consultantModel({ env, host });
+  return host.formatGuidance(model ? guidanceText() : '', input, model);
 }
 
 // Claude Code passes hook input as JSON on stdin. It is optional here.
