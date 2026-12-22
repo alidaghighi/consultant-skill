@@ -35,8 +35,35 @@ export function consultantModel(env) {
 }
 
 function saveModel(env, model) {
+  const config = { ...readJson(configFile(env)), model };
   mkdirSync(configDir(env), { recursive: true });
-  writeFileSync(configFile(env), `${JSON.stringify({ model }, null, 2)}\n`);
+  writeFileSync(configFile(env), `${JSON.stringify(config, null, 2)}\n`);
+}
+
+function maxUses(env) {
+  const { maxUses: value } = readJson(configFile(env));
+  if (value === undefined) return Infinity;
+  if (!Number.isInteger(value) || value < 1) {
+    throw new Error(`maxUses in ${configFile(env)} must be a whole number of 1 or more.`);
+  }
+  return value;
+}
+
+// Counts the consults that returned advice since the user's last message.
+export function usesThisTurn(entries) {
+  const isPrompt = (e) =>
+    e.type === 'user' && !e.isMeta &&
+    (typeof e.message.content === 'string' || e.message.content.some((b) => b.type === 'text'));
+  const ids = new Set();
+  let uses = 0;
+  for (const e of entries.slice(entries.findLastIndex(isPrompt) + 1)) {
+    if (!Array.isArray(e.message?.content)) continue;
+    for (const b of e.message.content) {
+      if (b.type === 'tool_use' && /consultant\.mjs["']? consult\b/.test(b.input?.command)) ids.add(b.id);
+      if (b.type === 'tool_result' && ids.has(b.tool_use_id) && JSON.stringify(b.content).includes(REVIEWED)) uses++;
+    }
+  }
+  return uses;
 }
 
 export function runClaude({ model, input, env }) {
@@ -124,6 +151,11 @@ export async function consult({ env, run = runClaude }) {
   const main = mainModel(entries);
   if (checkPairing(main, model) === 'too-weak') {
     return `Consultant unavailable: ${model} is less capable than the main model ${main}. Continue without it. The user can pick another with /consultant.`;
+  }
+
+  const limit = maxUses(env);
+  if (usesThisTurn(entries) >= limit) {
+    return `Consultant unavailable (max_uses_exceeded): the limit is ${limit} per turn. Continue without further advice this turn.`;
   }
 
   let trimmed = false;

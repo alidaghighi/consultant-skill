@@ -1,11 +1,11 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';
-import { mkdirSync, mkdtempSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
+import { appendFileSync, mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { consult, interpret, setModel, status } from '../skills/consultant/scripts/consultant.mjs';
+import { consult, interpret, setModel, status, usesThisTurn } from '../skills/consultant/scripts/consultant.mjs';
 
 function setup(t, { main = 'claude-sonnet-5-6', settings } = {}) {
   const dir = mkdtempSync(join(tmpdir(), 'consultant-test-'));
@@ -70,6 +70,40 @@ test('retries once with shortened tool output when the prompt is too long', asyn
   assert.equal(sizes.length, 2);
   assert.ok(sizes[1] < sizes[0] - 6000);
   assert.match(out, /shortened to fit/);
+});
+
+test('counts only successful consults since the last user prompt', () => {
+  const pair = (id, output) => [
+    { type: 'assistant', message: { content: [{ type: 'tool_use', id, name: 'Bash', input: { command: 'node "C:/x/consultant.mjs" consult' } }] } },
+    { type: 'user', message: { content: [{ type: 'tool_result', tool_use_id: id, content: output }] } },
+  ];
+  const reviewed = 'Consultant (m) has reviewed the conversation.\n\nadvice';
+  const entries = [
+    { type: 'user', message: { content: 'first' } }, ...pair('1', reviewed),
+    { type: 'user', message: { content: 'second' } }, ...pair('2', reviewed),
+    { type: 'user', isMeta: true, message: { content: [{ type: 'text', text: 'skill body' }] } },
+    ...pair('3', 'Consultant unavailable (overloaded).'), ...pair('4', reviewed),
+  ];
+  assert.equal(usesThisTurn(entries), 2);
+});
+
+test('maxUses stops further consults and survives a model change', async (t) => {
+  const env = setup(t);
+  const file = join(env.CLAUDE_CONFIG_DIR, 'consultant.json');
+  writeFileSync(file, JSON.stringify({ model: 'opus', maxUses: 1 }));
+  setModel(env, 'fable');
+  assert.deepEqual(JSON.parse(readFileSync(file, 'utf8')), { model: 'fable', maxUses: 1 });
+  const transcript = join(env.CLAUDE_CONFIG_DIR, 'projects', 'p', 's1.jsonl');
+  const run = async () => ({ advice: 'ok' });
+  const first = await consult({ env, run });
+  assert.match(first, /has reviewed/);
+  appendFileSync(transcript, '\n' + [
+    { type: 'assistant', uuid: 'c1', parentUuid: 'n11', message: { id: 'm2', model: 'claude-sonnet-5-6', content: [{ type: 'tool_use', id: 'c', name: 'Bash', input: { command: 'node "x/consultant.mjs" consult' } }] } },
+    { type: 'user', uuid: 'c2', parentUuid: 'c1', message: { content: [{ type: 'tool_result', tool_use_id: 'c', content: first }] } },
+  ].map((l) => JSON.stringify(l)).join('\n'));
+  assert.match(await consult({ env, run: never }), /max_uses_exceeded/);
+  writeFileSync(file, JSON.stringify({ model: 'opus', maxUses: 0 }));
+  await assert.rejects(consult({ env, run: never }), /maxUses/);
 });
 
 test('rejects unknown models and warns about Fable billing', (t) => {
