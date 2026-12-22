@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { render } from '../skills/consultant/scripts/conversation.mjs';
+import { render, usesThisTurn } from '../skills/consultant/scripts/conversation.mjs';
 import { consult, guidance } from '../skills/consultant/scripts/consultant.mjs';
 import { interpret, parseTranscript } from '../skills/consultant/scripts/hosts/antigravity.mjs';
 
@@ -32,6 +32,16 @@ test('renders a conversation and pairs parallel results with their calls', () =>
   assert.match(out, /\[tool result: run_command \(error\)\]\nB/);
   assert.doesNotMatch(out, /SECRET/);
   assert.equal(parseTranscript(jsonl(steps)).mainModel, 'gemini-helium-low');
+});
+
+test('links a background result to its call, so it counts as a consult', () => {
+  const steps = [
+    user('Go'),
+    planner({ tool_calls: [run('node C:\\x\\consultant.mjs consult')] }),
+    step('GENERIC', { content: 'Tool is running as a background task with task id: c1/task-8\nTask Description: x' }),
+    step('SYSTEM_MESSAGE', { content: 'Task id "c1/task-8" finished with result:\nConsultant (m) has reviewed the conversation.' }, 'SYSTEM'),
+  ];
+  assert.equal(usesThisTurn(parseTranscript(jsonl(steps)).items), 1);
 });
 
 test('drops rewound steps and everything before a checkpoint', () => {

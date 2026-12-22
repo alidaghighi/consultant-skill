@@ -49,9 +49,15 @@ export function parseTranscript(text) {
   const items = [];
   // Results carry no call ID. They follow their calls in the same order.
   let pending = [];
+  // A slow command moves to the background. Its output then arrives later, in a
+  // system message that names the task.
+  const tasks = new Map();
   for (const step of steps) {
     const content = step.content ?? '';
-    if (step.type === 'USER_INPUT') {
+    const finished = step.type === 'SYSTEM_MESSAGE' && /Task id "([^"]+)" finished with result:/.exec(content);
+    if (finished && tasks.has(finished[1])) {
+      items.push({ kind: 'result', id: tasks.get(finished[1]), text: content });
+    } else if (step.type === 'USER_INPUT') {
       items.push({ kind: 'user', text: content });
     } else if (step.type === 'PLANNER_RESPONSE') {
       if (content) items.push({ kind: 'assistant', text: content });
@@ -60,10 +66,13 @@ export function parseTranscript(text) {
       }));
       items.push(...pending);
     } else if (step.source === 'MODEL') {
+      const id = pending.shift()?.id;
+      const task = /running as a background task with task id: (\S+)/.exec(content);
+      if (task) tasks.set(task[1], id);
       const media = (step.media ?? []).map((m) => `\n[${m.mime_type} omitted]`).join('');
       items.push({
         kind: 'result',
-        id: pending.shift()?.id,
+        id,
         text: `${step.error ? `${step.error}\n` : ''}${content}${media}`,
         error: step.status === 'ERROR' || Boolean(step.exit_code),
       });
@@ -116,14 +125,29 @@ ${readFileSync(promptFile, 'utf8')}`);
       cwd: workspace,
       env: childEnv(env),
     });
+    const events = parseLines(stdout);
+    await forget(events.find((e) => e.conversation_id)?.conversation_id, env);
     if (timedOut) return { error: 'execution_time_exceeded', detail: '' };
-    const result = parseLines(stdout).findLast((e) => e.event === 'result')?.result;
+    if (/access is denied|permission denied|operation not permitted/i.test(stderr)) {
+      return { error: 'unavailable', detail: 'Antigravity\'s terminal sandbox blocked the call. Run this command outside the sandbox.' };
+    }
+    const result = events.findLast((e) => e.event === 'result')?.result;
     return result
       ? interpret(result, model)
       : { error: 'unavailable', detail: (stderr || stdout).trim().slice(0, 500) };
   } finally {
     rmSync(workspace, { recursive: true, force: true, maxRetries: 5, retryDelay: 200 });
   }
+}
+
+// `agy` saves every conversation. This one holds a full copy of the user's, so
+// delete it. The ID check matters: without an ID, `clean` could match others.
+async function forget(id, env) {
+  if (!/^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$/.test(id ?? '')) return;
+  await runProcess(executable(env), ['conversations', 'clean', '--yes', id], {
+    timeout: 20_000,
+    env: childEnv(env),
+  });
 }
 
 export function interpret(result, model) {
