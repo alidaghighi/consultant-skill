@@ -34,13 +34,14 @@ You need [Node.js](https://nodejs.org) 20 or later. In Claude Code, run:
 /plugin install consultant --marketplace alidaghighi/consultant-skill
 ```
 
-Then choose the model that gives the advice, and start a new session:
+Then choose the model that gives the advice:
 
 ```
 /consultant opus
 ```
 
-That is all. From the next session, Claude consults on its own at key moments.
+That is all. Claude now consults on its own at key moments, in this session and in
+new ones.
 
 <details>
 <summary>Claude Code older than 2.1.275</summary>
@@ -126,10 +127,18 @@ consult. Ask for one when you want it.
 To avoid a permission prompt when Claude starts the skill by itself, add
 `"Skill(consultant:consultant)"` to `permissions.allow` in your settings.
 
+Subagents get the same guidance, and send their own conversation instead of the
+main one. Each of their consults costs extra. A subagent that may not use the
+Skill and Bash tools cannot consult.
+
+If the consultant is weaker than the main model, Claude Code shows a notice at
+session start when it reports the main model to plugins. Otherwise the first
+consult says so.
+
 ### Use the skill without the plugin
 
 Copy `skills/consultant` to `~/.claude/skills/consultant`. This gives you the
-command but not the timing guidance, and the skill's description alone is not a
+command but not the timing guidance or consults from subagents, and the skill's description alone is not a
 reliable trigger. Add the text of [guidance.md](skills/consultant/scripts/guidance.md)
 to `~/.claude/CLAUDE.md`. The permission rule is then `"Skill(consultant)"`.
 
@@ -168,9 +177,10 @@ These are the steps in Claude Code. Antigravity works the same way with its own
 conversation log and `agy`.
 
 1. Claude invokes the skill, and `consultant.mjs` finds the session's transcript.
-2. It renders the active conversation: user messages, Claude's text, tool calls,
-   tool results, and injected context such as `CLAUDE.md`. Rewound branches,
-   compacted history, and thinking are left out.
+2. It renders the active conversation: the system prompt, user messages, Claude's
+   text, tool calls, tool results, and injected context such as `CLAUDE.md`. Up to
+   20 of the newest images go with it. Rewound branches, compacted history, and
+   thinking are left out.
 3. It sends that to the consultant model with `claude -p`, with no tools, no
    customizations, and no saved session. This uses your Claude Code login.
 4. The advice returns as tool output, and Claude continues the task.
@@ -182,13 +192,17 @@ This table is about Claude Code.
 | | Built-in | This skill |
 | :- | :- | :- |
 | Reads the full conversation | Yes | Yes, from the transcript file |
-| Sees the system prompt and tool definitions | Yes | No, only injected context |
-| Sees images | Not documented | No, a placeholder |
+| Sees the system prompt | Yes | Yes, when Claude Code recorded it in the transcript |
+| Sees tool definitions | Yes | Names and the start of each description, to save tokens |
+| Sees images | Not documented | Up to 20 of the newest, 5 MB in total |
 | Reviewer instructions | Anthropic's, not published | [Written for this project](skills/consultant/scripts/consultant-prompt.md) |
 | Runs | Inside the API request | As a Bash command, visible in the session |
-| Conversation too long for the reviewer | Error | Retries once with older tool output shortened |
+| Conversation too long for the reviewer | Error | Retries once with older tool output shortened and without images |
 | Models missing from the pairing table | Not attached | Allowed |
-| Consults from subagents | Yes | No, a subagent would send the main conversation |
+| Consults from subagents | Yes | Yes, with the plugin |
+| Model blocked by `availableModels` | Not used | The advice is discarded, but the call is still billed |
+| Asks for consent before Fable bills to usage credits | Yes | No, it warns when you choose Fable |
+| Counts toward `/usage` session totals | Yes | No, each result shows its own cost |
 | Limit on consults | `max_uses`, API only | `maxUses` |
 | Hard limit on advice length | `max_tokens`, API only | No. Claude Code retries a cut-off reply and then drops it, so the instructions ask for brevity instead |
 | Prompt caching | Optional, API only | Off, because these calls cannot share a cached prefix |

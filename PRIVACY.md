@@ -8,6 +8,7 @@ server, analytics, or tracking of its own.
 - **The current session's transcript**, which Claude Code stores under
   `~/.claude/projects/` and Antigravity under `~/.gemini/`. It is read when you or
   the agent consult, and when you view or set the consultant model.
+- **A subagent's transcript** in Claude Code, when that subagent consults.
 - **Its settings file**, `~/.claude/consultant.json` or
   `~/.gemini/consultant.json`.
 

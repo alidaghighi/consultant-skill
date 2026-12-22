@@ -25,7 +25,8 @@ agy plugin install https://github.com/alidaghighi/consultant-skill
 ## What the plugin can do
 
 - It runs a Node.js script on your computer with your permissions: at the start
-  of each session, to add the timing guidance, and when the skill is used.
+  of each session, to add the timing guidance, and when the skill is used. In Claude
+  Code it also runs at the start of each subagent.
 - In Claude Code, the skill pre-approves only that script. Claude can run it
   without asking while the skill is active.
 - In Antigravity, the script runs **outside the terminal sandbox**, because it
@@ -43,7 +44,7 @@ agy plugin install https://github.com/alidaghighi/consultant-skill
 ## Known risks
 
 - **Prompt injection.** The consultant reads the whole conversation, including
-  web pages and files that the agent opened. Hostile text there could influence the
+  web pages, files, and, in Claude Code, images that the agent opened. Hostile text there could influence the
   advice. The consultant is told to treat the conversation as data, and the agent is
   told that advice grants no permissions, but instructions like these are not a
   guarantee. Keep permission prompts on for risky actions.
