@@ -13,21 +13,36 @@ independent project, not made by Anthropic. Its behavior follows Anthropic's
 
 ## Install
 
-Requires Claude Code and Node.js 20 or later. Copy the skill into your personal
-skills folder, then start a new session:
+You need [Node.js](https://nodejs.org) 20 or later. In Claude Code, run:
 
-```powershell
-# Windows
-New-Item -ItemType Directory -Force "$HOME\.claude\skills" | Out-Null
-Copy-Item -Recurse skills\consultant "$HOME\.claude\skills\consultant"
 ```
+/plugin install consultant --marketplace alidaghighi/consultant-skill
+```
+
+Then choose the model that gives the advice, and start a new session:
+
+```
+/consultant opus
+```
+
+That is all. From the next session, Claude consults on its own at key moments.
+
+<details>
+<summary>Claude Code older than 2.1.275</summary>
+
+```
+/plugin marketplace add alidaghighi/consultant-skill
+/plugin install consultant@consultant-skill
+```
+
+</details>
+
+To update or remove it, run one of these in your shell:
 
 ```bash
-# macOS, Linux
-mkdir -p ~/.claude/skills && cp -r skills/consultant ~/.claude/skills/consultant
+claude plugin update consultant@consultant-skill
+claude plugin uninstall consultant@consultant-skill
 ```
-
-To follow changes in this repository, link the folder instead of copying it.
 
 The skill has its own command and settings, so it does not touch the built-in
 `/advisor`. If you use both, run `/advisor off` first, or Claude may pay for two
@@ -59,30 +74,22 @@ Settings are stored in `~/.claude/consultant.json`:
 your messages. Without it there is no limit. Set the `CONSULTANT_MODEL`
 environment variable to override `model` for one session.
 
-### Get consults without asking
+### When Claude consults
 
-To have Claude consult on its own, add this to `~/.claude/CLAUDE.md`. The
-skill's description alone is not a reliable trigger. In one trial of each with
-Sonnet 5.6 on the same multi-step coding task, Claude consulted twice with this
-text (before writing and before finishing) and not at all without it.
-
-```markdown
-## Consultant
-
-Use the `consultant` skill (argument `consult`) to get a stronger model's review of the conversation. On any task that needs a design choice or more than a few steps:
-
-- Consult BEFORE substantive work: before the first file write or edit, before a todo list, and before committing to an interpretation. Read-only orientation comes first and does not count.
-- Consult again when the work is saved and you believe it is complete, BEFORE telling the user it is done.
-- Consult when stuck or when considering a change of approach.
-
-Skip it for simple questions and for short tasks whose next step is obvious. If it reports that it is off or unavailable, continue without it.
-```
-
-Small single-file tasks may still go ahead without a consult. Ask for one when
-you want it.
+While a consultant is set, the plugin adds [short timing guidance](skills/consultant/scripts/guidance.md)
+to each new session: consult before substantive work, again before declaring a
+task done, and when stuck. Small single-file tasks may still go ahead without a
+consult. Ask for one when you want it.
 
 To avoid a permission prompt when Claude starts the skill by itself, add
-`"Skill(consultant)"` to `permissions.allow` in your settings.
+`"Skill(consultant:consultant)"` to `permissions.allow` in your settings.
+
+### Use the skill without the plugin
+
+Copy `skills/consultant` to `~/.claude/skills/consultant`. This gives you the
+command but not the timing guidance, and the skill's description alone is not a
+reliable trigger. Add the text of [guidance.md](skills/consultant/scripts/guidance.md)
+to `~/.claude/CLAUDE.md`. The permission rule is then `"Skill(consultant)"`.
 
 ## How it works
 
@@ -124,6 +131,8 @@ To avoid a permission prompt when Claude starts the skill by itself, add
 
 ```bash
 npm test
+claude --plugin-dir .
+claude plugin validate .
 ```
 
 The tests use a stand-in for the model, so they make no API calls. The skill
