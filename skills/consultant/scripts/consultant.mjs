@@ -48,7 +48,12 @@ export function runClaude({ model, input, env }) {
     ];
     const child = spawn(env.CLAUDE_CODE_EXECPATH || 'claude', args, {
       cwd: tmpdir(),
-      env: { ...env, CLAUDE_CODE_DISABLE_ADVISOR_TOOL: '1' },
+      env: {
+        ...env,
+        CLAUDE_CODE_DISABLE_ADVISOR_TOOL: '1',
+        // Consults never share a cached prefix, so a cache write is pure cost.
+        DISABLE_PROMPT_CACHING: '1',
+      },
       windowsHide: true,
     });
     let stdout = '';
