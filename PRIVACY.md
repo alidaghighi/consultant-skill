@@ -42,7 +42,8 @@ In Claude Code, the separate consultant session is not saved to disk. Antigravit
 saves it, with a full copy of the conversation, and the plugin deletes it when the
 consult ends. It warns you if that fails. If the consult is interrupted, the copy
 can stay without a warning. To find and
-delete it, use `agy conversations list` and `agy conversations clean <id>`.
+delete it, follow [Uninstall](README.md#uninstall) in the README. The `clean` command
+alone leaves the text on disk.
 
 ## Your choices
 
@@ -50,6 +51,4 @@ delete it, use `agy conversations list` and `agy conversations clean <id>`.
 - To control when a consult happens in Claude Code, remove any `Skill(consultant:consultant)`
   permission rule. Unless your permission mode approves it, Claude Code then asks
   before Claude starts the skill by itself.
-- To remove everything, run
-  `claude plugin uninstall consultant@consultant-skill` or
-  `agy plugin uninstall consultant`, and delete the settings file.
+- To remove everything, follow [Uninstall](README.md#uninstall) in the README.

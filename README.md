@@ -49,12 +49,8 @@ That is all. From the next session, Claude consults on its own at key moments.
 
 </details>
 
-To update or remove it, run one of these in your shell:
-
-```bash
-claude plugin update consultant@consultant-skill
-claude plugin uninstall consultant@consultant-skill
-```
+To update it, run `claude plugin update consultant@consultant-skill` in your shell.
+To remove it, see [Uninstall](#uninstall).
 
 The skill has its own command and settings, so it does not touch the built-in
 `/advisor`. If you use both, run `/advisor off` first, or Claude may pay for two
@@ -133,6 +129,35 @@ Copy `skills/consultant` to `~/.claude/skills/consultant`. This gives you the
 command but not the timing guidance, and the skill's description alone is not a
 reliable trigger. Add the text of [guidance.md](skills/consultant/scripts/guidance.md)
 to `~/.claude/CLAUDE.md`. The permission rule is then `"Skill(consultant)"`.
+
+## Uninstall
+
+To pause it instead, run `/consultant off`.
+
+1. Remove the plugin. In your shell, run the commands for your tool:
+
+   ```bash
+   # Claude Code
+   claude plugin uninstall consultant@consultant-skill
+   claude plugin marketplace remove consultant-skill
+
+   # Antigravity
+   agy plugin uninstall consultant
+   ```
+
+2. Delete the settings file, which stays behind: `~/.claude/consultant.json` for
+   Claude Code, `~/.gemini/consultant.json` for Antigravity.
+3. Remove anything you added yourself: the "Consultant" text in
+   `~/.claude/CLAUDE.md`, the `Skill(consultant:consultant)` or
+   `Skill(consultant)` permission rule, the `CONSULTANT_MODEL` variable, and the
+   folder `~/.claude/skills/consultant` if you copied the skill by hand.
+4. Start a new session. One that is already open can still have the skill loaded.
+
+Past advice stays in your conversation history. In Antigravity, an interrupted
+consult can also leave a saved copy of the conversation. Look for "The executor is
+consulting you now" in `agy conversations list`. Run
+`agy conversations clean <id>`, then delete the folder
+`~/.gemini/antigravity-cli/brain/<id>`, because `clean` leaves the text there.
 
 ## How it works
 
