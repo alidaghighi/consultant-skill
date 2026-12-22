@@ -1,0 +1,93 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { render } from '../skills/consultant/scripts/conversation.mjs';
+import { consult, guidance } from '../skills/consultant/scripts/consultant.mjs';
+import { interpret, parseTranscript } from '../skills/consultant/scripts/hosts/antigravity.mjs';
+
+let index = 0;
+const step = (type, fields = {}, source = 'MODEL') =>
+  ({ step_index: index++, source, type, status: 'DONE', ...fields });
+const user = (content) => step('USER_INPUT', { content }, 'USER_EXPLICIT');
+const planner = (fields) => step('PLANNER_RESPONSE', { model: 'gemini-helium-low', ...fields });
+const jsonl = (steps) => steps.map((s) => JSON.stringify(s)).join('\n');
+const text = (steps) => render(parseTranscript(jsonl(steps)).items);
+const run = (command) => ({ name: 'run_command', args: { CommandLine: command } });
+
+test.beforeEach(() => { index = 0; });
+
+test('renders a conversation and pairs parallel results with their calls', () => {
+  const steps = [
+    user('Build it'),
+    step('SYSTEM_MESSAGE', { content: 'RULES' }, 'SYSTEM_SDK'),
+    planner({ content: 'On it.', thinking: 'SECRET', tool_calls: [{ name: 'read_file', args: { Path: 'a' } }, run('ls')] }),
+    step('GENERIC', { content: 'A', media: [{ mime_type: 'image/png', uri: 'x' }] }),
+    step('GENERIC', { content: 'B', exit_code: 1 }),
+  ];
+  const out = text(steps);
+  assert.match(out, /\[user\]\nBuild it[\s\S]*\[system context\]\nRULES[\s\S]*\[assistant\]\nOn it\./);
+  assert.match(out, /\[tool result: read_file\]\nA\n\[image\/png omitted\]/);
+  assert.match(out, /\[tool result: run_command \(error\)\]\nB/);
+  assert.doesNotMatch(out, /SECRET/);
+  assert.equal(parseTranscript(jsonl(steps)).mainModel, 'gemini-helium-low');
+});
+
+test('drops rewound steps and everything before a checkpoint', () => {
+  const rewound = [user('START'), planner({ content: 'OLD' }), user('OLD QUESTION')];
+  index = 1;
+  const out = text([...rewound, planner({ content: 'NEW' })]);
+  assert.match(out, /START[\s\S]*NEW/);
+  assert.doesNotMatch(out, /OLD/);
+
+  index = 0;
+  const compacted = text([user('EARLY'), step('CHECKPOINT', { content: 'SUMMARY' }, 'SYSTEM'), user('LATE')]);
+  assert.match(compacted, /SUMMARY[\s\S]*LATE/);
+  assert.doesNotMatch(compacted, /EARLY/);
+});
+
+test('maps agy results to consultant outcomes', () => {
+  assert.deepEqual(
+    interpret({ status: 'SUCCESS', response: 'Do X\n', usage: { input_tokens: 5, output_tokens: 2 } }, 'm'),
+    { advice: 'Do X', model: 'm', usage: { input: 5, output: 2 } });
+  assert.equal(interpret({ status: 'ERROR', error: 'model x is not recognized as a known model' }).error, 'model_not_found');
+  assert.equal(interpret({ status: 'ERROR', error: 'Quota reached' }).error, 'too_many_requests');
+  assert.equal(interpret({ status: 'SUCCESS', response: '' }).error, 'unavailable');
+});
+
+function setup(t, steps, config) {
+  const dir = mkdtempSync(join(tmpdir(), 'consultant-test-'));
+  t.after(() => rmSync(dir, { recursive: true, force: true }));
+  const logs = join(dir, 'brain', 'c1', '.system_generated', 'logs');
+  mkdirSync(logs, { recursive: true });
+  writeFileSync(join(logs, 'transcript_full.jsonl'), jsonl(steps));
+  writeFileSync(join(dir, 'consultant.json'), JSON.stringify(config));
+  // The Claude Code session must be ignored when Antigravity runs inside one.
+  return {
+    ANTIGRAVITY_CONVERSATION_ID: 'c1', ANTIGRAVITY_APP_DATA_DIR: dir,
+    CONSULTANT_CONFIG_DIR: dir, CLAUDE_CODE_SESSION_ID: 'other',
+  };
+}
+
+test('consults from an Antigravity conversation and counts uses', async (t) => {
+  const steps = [user('Build the thing'), planner({ tool_calls: [run('node "x/consultant.mjs" consult')] })];
+  const config = { model: 'gemini-4-neon-high', maxUses: 1 };
+  const env = setup(t, steps, config);
+  const first = await consult({ env, run: async ({ model, input }) => {
+    assert.equal(model, 'gemini-4-neon-high');
+    assert.match(input, /Build the thing/);
+    return { advice: 'Plan first.', model };
+  } });
+  assert.match(first, /has reviewed[\s\S]*Plan first\./);
+
+  const again = setup(t, [...steps, step('GENERIC', { content: first })], config);
+  const out = await consult({ env: again, run: () => assert.fail('must not be called') });
+  assert.match(out, /max_uses_exceeded/);
+});
+
+test('the hook prints JSON, and nothing for the consultant itself', (t) => {
+  const env = setup(t, [], { model: 'gemini-4-neon-high' });
+  assert.match(JSON.parse(guidance(env)).injectSteps[0].systemMessage.systemMessage, /BEFORE substantive work/);
+  assert.equal(guidance({ ...env, CONSULTANT_CHILD: '1' }), '{}');
+});

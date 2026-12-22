@@ -6,6 +6,7 @@ import { mkdirSync, readFileSync, realpathSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { render, REVIEWED, usesThisTurn } from './conversation.mjs';
+import * as antigravity from './hosts/antigravity.mjs';
 import * as claudeCode from './hosts/claude-code.mjs';
 import { checkPairing } from './models.mjs';
 
@@ -15,8 +16,8 @@ const GUIDANCE_FILE = join(SCRIPTS_DIR, 'guidance.md');
 const TIMEOUT_MS = 9 * 60 * 1000; // Below Claude Code's 10-minute limit for a command.
 const TRIMMED_TOOL_CHARS = 2000;
 
-export function detectHost() {
-  return claudeCode;
+export function detectHost(env) {
+  return antigravity.detect(env) ? antigravity : claudeCode;
 }
 
 function readConfig(file) {
@@ -119,8 +120,10 @@ export async function status(env, host = detectHost(env)) {
 
 // Tells the agent when to consult. Empty while the consultant is off.
 export function guidance(env, host = detectHost(env)) {
+  // The consultant itself also runs in a session with this plugin installed.
+  const on = !env.CONSULTANT_CHILD && consultantModel({ env, host });
   return host.formatGuidance(
-    consultantModel({ env, host }) ? readFileSync(GUIDANCE_FILE, 'utf8').trim() : '');
+    on ? readFileSync(GUIDANCE_FILE, 'utf8').trim() : '');
 }
 
 export async function setModel(env, choice, host = detectHost(env)) {
