@@ -53,8 +53,10 @@ exist, the skill uses the `advisorModel` setting of the built-in tool. Set the
 
 ### Get consults without asking
 
-Claude decides when to consult from the skill's description. For steadier
-timing, add this to `~/.claude/CLAUDE.md`:
+To have Claude consult on its own, add this to `~/.claude/CLAUDE.md`. The
+skill's description alone is not a reliable trigger. In one trial of each with
+Sonnet 5.6 on the same multi-step coding task, Claude consulted twice with this
+text (before writing and before finishing) and not at all without it.
 
 ```markdown
 ## Advisor
