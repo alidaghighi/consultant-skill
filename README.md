@@ -56,7 +56,12 @@ The skill has its own command and settings, so it does not touch the built-in
 `/advisor`. If you use both, run `/advisor off` first, or Claude may pay for two
 reviews.
 
+<details>
+<summary>
+
 ### Try the nightly version
+
+</summary>
 
 New features for Claude Code appear in the nightly version first. It gets less
 testing than the stable version and can break. The
@@ -82,6 +87,8 @@ shell:
 
 3. Start a new session. If you have not chosen a consultant yet, run
    `/consultant opus`.
+
+</details>
 
 To update it, run `claude plugin update consultant@consultant-skill`. To stay on one
 nightly version, use its tag in step 2 instead, such as `#v0.3.0-nightly.1`.
