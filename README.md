@@ -56,6 +56,24 @@ new ones.
 To update it, run `claude plugin update consultant@consultant-skill` in your shell.
 To remove it, see [Uninstall](#uninstall).
 
+<details>
+<summary>Try the nightly version</summary>
+
+New features for Claude Code are tried on the `nightly` branch first. It can break.
+The marketplace has the same name in both versions, so remove the stable one first.
+In your shell, run:
+
+```bash
+claude plugin uninstall consultant@consultant-skill
+claude plugin marketplace remove consultant-skill
+claude plugin marketplace add alidaghighi/consultant-skill#nightly
+claude plugin install consultant@consultant-skill
+```
+
+To go back, run the same commands without `#nightly`. Your settings are kept.
+
+</details>
+
 The skill has its own command and settings, so it does not touch the built-in
 `/advisor`. If you use both, run `/advisor off` first, or Claude may pay for two
 reviews.

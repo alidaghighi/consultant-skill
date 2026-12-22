@@ -68,6 +68,16 @@ model.
 
 Please do not add dependencies without discussing it first.
 
+## The nightly branch
+
+New features for Claude Code go to `nightly` first. Its version looks like
+`0.3.0-nightly.1`. Raise the last number when you push something that users should
+get, because Claude Code offers an update only when the version changes. A push to
+`nightly` does not run the tests on GitHub, but a pull request to `main` does.
+
+Before you merge it into `main`, set the final version, such as `0.3.0`. A nightly
+version on `main` would be published as a normal release.
+
 ## Release a version
 
 For maintainers. Raise the version in `package.json`,
