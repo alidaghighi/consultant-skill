@@ -216,6 +216,7 @@ export function interpret(result, requested) {
       input: sum('inputTokens') + sum('cacheReadInputTokens') + sum('cacheCreationInputTokens'),
       output: sum('outputTokens'),
     },
+    cost: result.total_cost_usd,
   };
 }
 

@@ -49,9 +49,9 @@ test('sends the full conversation and returns the advice', async (t) => {
     assert.equal(model, 'opus');
     assert.match(input, /Build the thing/);
     assert.ok(input.includes('y'.repeat(9000)));
-    return { advice: 'Do X first.', model: 'claude-opus-5-6' };
+    return { advice: 'Do X first.', model: 'claude-opus-5-6', cost: 0.123 };
   } });
-  assert.match(out, /claude-opus-5-6\) has reviewed[\s\S]*Do X first\./);
+  assert.match(out, /claude-opus-5-6\) has reviewed.*About \$0\.12 at API prices\.[\s\S]*Do X first\./);
 });
 
 test('ignores the built-in advisor setting, and CONSULTANT_MODEL overrides the saved model', async (t) => {

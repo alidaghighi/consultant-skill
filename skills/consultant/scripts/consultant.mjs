@@ -114,7 +114,8 @@ export async function consult({ env, agentId, host = detectHost(env), run = host
   if (result.error) return `Consultant unavailable (${result.error}). Continue without it.\n${result.detail}`.trim() + warning;
   const note = trimmed ? ' Older tool output was shortened and images were left out to fit.' : '';
   const tokens = result.usage ? ` Tokens: ${result.usage.input} in, ${result.usage.output} out.` : '';
-  return `Consultant (${result.model || model}) ${REVIEWED}${note}${tokens}\n\n${result.advice}${warning}`;
+  const cost = result.cost > 0 ? ` About $${result.cost.toFixed(2)} at API prices.` : '';
+  return `Consultant (${result.model || model}) ${REVIEWED}${note}${tokens}${cost}\n\n${result.advice}${warning}`;
 }
 
 function pairingNote(context, model) {

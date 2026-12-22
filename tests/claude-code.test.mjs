@@ -74,8 +74,8 @@ test('maps claude -p results to consultant outcomes', () => {
   assert.equal(interpret({ result: '' }).error, 'unavailable');
   assert.ok(interpret({ stop_reason: 'refusal', result: '' }).declined);
   assert.deepEqual(
-    interpret({ result: 'ok', modelUsage: { 'claude-opus-5-6': { inputTokens: 5, cacheReadInputTokens: 2, outputTokens: 3 } } }),
-    { advice: 'ok', model: 'claude-opus-5-6', usage: { input: 7, output: 3 } },
+    interpret({ result: 'ok', modelUsage: { 'claude-opus-5-6': { inputTokens: 5, cacheReadInputTokens: 2, outputTokens: 3 } }, total_cost_usd: 0.1 }),
+    { advice: 'ok', model: 'claude-opus-5-6', usage: { input: 7, output: 3 }, cost: 0.1 },
   );
 });
 
