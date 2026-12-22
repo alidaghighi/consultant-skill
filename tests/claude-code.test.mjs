@@ -78,3 +78,11 @@ test('maps claude -p results to consultant outcomes', () => {
     { advice: 'ok', model: 'claude-opus-5-6', usage: { input: 7, output: 3 } },
   );
 });
+
+test('rejects advice from a model that Claude Code substituted', () => {
+  const answeredBy = (name) => ({ result: 'ok', modelUsage: { [name]: {} } });
+  assert.equal(interpret(answeredBy('claude-opus-5-6'), 'sonnet').error, 'model_not_allowed');
+  assert.equal(interpret(answeredBy('claude-opus-5-5'), 'opus').advice, 'ok');
+  assert.equal(interpret(answeredBy('us.anthropic.claude-opus-5-6'), 'claude-opus-5-6').advice, 'ok');
+  assert.equal(interpret(answeredBy('my-gateway-model'), 'opus').advice, 'ok');
+});
