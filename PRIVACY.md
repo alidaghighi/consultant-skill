@@ -40,7 +40,8 @@ Both tools may also collect their own usage data, as they do in any session.
 
 In Claude Code, the separate consultant session is not saved to disk. Antigravity
 saves it, with a full copy of the conversation, and the plugin deletes it when the
-consult ends. If the consult is interrupted, that copy can stay. To find and
+consult ends. It warns you if that fails. If the consult is interrupted, the copy
+can stay without a warning. To find and
 delete it, use `agy conversations list` and `agy conversations clean <id>`.
 
 ## Your choices

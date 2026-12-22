@@ -1,11 +1,11 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { render, usesThisTurn } from '../skills/consultant/scripts/conversation.mjs';
 import { consult, guidance } from '../skills/consultant/scripts/consultant.mjs';
-import { interpret, parseTranscript } from '../skills/consultant/scripts/hosts/antigravity.mjs';
+import { interpret, parseTranscript, run as runAgy } from '../skills/consultant/scripts/hosts/antigravity.mjs';
 
 let index = 0;
 const step = (type, fields = {}, source = 'MODEL') =>
@@ -76,7 +76,7 @@ function setup(t, steps, config) {
   // The Claude Code session must be ignored when Antigravity runs inside one.
   return {
     ANTIGRAVITY_CONVERSATION_ID: 'c1', ANTIGRAVITY_APP_DATA_DIR: dir,
-    CONSULTANT_CONFIG_DIR: dir, CLAUDE_CODE_SESSION_ID: 'other',
+    CONSULTANT_GEMINI_DIR: dir, CLAUDE_CODE_SESSION_ID: 'other',
   };
 }
 
@@ -100,4 +100,72 @@ test('the hook prints JSON, and nothing for the consultant itself', (t) => {
   const env = setup(t, [], { model: 'gemini-4-neon-high' });
   assert.match(JSON.parse(guidance(env)).injectSteps[0].systemMessage.systemMessage, /BEFORE substantive work/);
   assert.equal(guidance({ ...env, CONSULTANT_CHILD: '1' }), '{}');
+});
+
+const ID = '0197c6a6-45a1-45a3-8320-8088677f1483';
+const init = { event: 'init', conversation_id: ID, init: {} };
+const success = { event: 'result', result: { conversation_id: ID, status: 'SUCCESS', response: 'Do X' } };
+
+// Runs a consult against a stand-in for agy that saves its log like the real one.
+async function runWith(t, events, { dataDir = 'antigravity-cli', deleted = 1, ...processResult } = {}) {
+  const env = setup(t, [], {});
+  const log = join(env.CONSULTANT_GEMINI_DIR, dataDir, 'brain', ID);
+  const other = join(env.CONSULTANT_GEMINI_DIR, dataDir, 'brain', 'other');
+  mkdirSync(log, { recursive: true });
+  mkdirSync(other);
+  const cleaned = [];
+  const result = await runAgy({
+    model: 'm', input: 'x', env, timeout: 1000,
+    promptFile: new URL('../skills/consultant/scripts/consultant-prompt.md', import.meta.url),
+    exec: async (command, args) => {
+      if (args[0] !== 'conversations') return { stdout: jsonl(events), stderr: '', timedOut: false, ...processResult };
+      cleaned.push(args.at(-1));
+      return { stdout: `Deleted ${deleted} conversation(s)` };
+    },
+  });
+  assert.ok(existsSync(other), 'other conversations must stay');
+  return { result, cleaned, logLeft: existsSync(log) };
+}
+
+test('deletes the saved consult, wherever agy reports the ID or keeps the log', async (t) => {
+  for (const [events, options] of [
+    [[init, success], {}],
+    [[success], {}],
+    [[init, success], { dataDir: 'antigravity' }],
+    [[init], { timedOut: true }],
+  ]) {
+    const { result, cleaned, logLeft } = await runWith(t, events, options);
+    assert.deepEqual(cleaned, [ID]);
+    assert.equal(logLeft, false);
+    assert.equal(result.warning, undefined);
+  }
+});
+
+test('warns when a copy of the conversation may remain', async (t) => {
+  const noId = { event: 'result', result: { status: 'SUCCESS', response: 'Do X' } };
+  for (const [events, options] of [
+    [[noId], {}],
+    [[{ ...init, conversation_id: '--all' }, success], {}],
+    [[init, success], { deleted: 0 }],
+    [[], { timedOut: true }],
+  ]) {
+    const { result } = await runWith(t, events, options);
+    assert.match(result.warning, /may have kept a copy/);
+  }
+  const env = setup(t, [user('Go')], { model: 'm' });
+  assert.match(await consult({ env, run: async () => ({ advice: 'ok', warning: 'W' }) }), /ok\n\nWarning: W$/);
+});
+
+test('does not warn when agy failed before it saved anything', async (t) => {
+  const { result, cleaned } = await runWith(t, [{ event: 'result', result: { conversation_id: '', status: 'ERROR', error: 'x is not recognized as a known model' } }]);
+  assert.equal(result.error, 'model_not_found');
+  assert.equal(result.warning, undefined);
+  assert.deepEqual(cleaned, []);
+});
+
+test('discards the advice when the consultant used a tool', async (t) => {
+  const tool = { event: 'step_update', step_update: { step_type: 'tool', tool_name: 'manage_task' } };
+  const { result } = await runWith(t, [init, tool, success]);
+  assert.equal(result.advice, undefined);
+  assert.match(result.detail, /manage_task/);
 });

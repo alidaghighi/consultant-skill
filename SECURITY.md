@@ -34,8 +34,11 @@ agy plugin install https://github.com/alidaghighi/consultant-skill
 - The script starts Claude Code or `agy` to reach the consultant model. Claude Code
   runs with all tools, MCP servers, and customizations turned off. `agy` runs a
   temporary agent with an empty tool list. Antigravity still gives that agent
-  `manage_task`, which manages background tasks.
-- In Antigravity, it deletes the conversation that each consult creates, by its ID.
+  `manage_task`, which manages background tasks. In a test, Antigravity refused to
+  let it touch another conversation's task. If the consultant calls any tool, the
+  plugin discards its advice.
+- In Antigravity, it deletes the conversation that each consult creates, by its ID,
+  and warns you if a copy may remain.
 - It has no third-party packages.
 
 ## Known risks

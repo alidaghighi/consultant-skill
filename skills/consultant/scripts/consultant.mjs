@@ -94,11 +94,12 @@ export async function consult({ env, host = detectHost(env), run = host.run }) {
     result = await ask();
   }
 
-  if (result.declined) return `Consultant declined to advise on this request\n${result.detail}`.trim();
-  if (result.error) return `Consultant unavailable (${result.error}). Continue without it.\n${result.detail}`.trim();
+  const warning = result.warning ? `\n\nWarning: ${result.warning}` : '';
+  if (result.declined) return `Consultant declined to advise on this request\n${result.detail}`.trim() + warning;
+  if (result.error) return `Consultant unavailable (${result.error}). Continue without it.\n${result.detail}`.trim() + warning;
   const note = trimmed ? ' Older tool output was shortened to fit.' : '';
   const tokens = result.usage ? ` Tokens: ${result.usage.input} in, ${result.usage.output} out.` : '';
-  return `Consultant (${result.model || model}) ${REVIEWED}${note}${tokens}\n\n${result.advice}`;
+  return `Consultant (${result.model || model}) ${REVIEWED}${note}${tokens}\n\n${result.advice}${warning}`;
 }
 
 function pairingNote(context, model) {

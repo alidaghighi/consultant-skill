@@ -10,11 +10,14 @@ import { runProcess } from '../process.mjs';
 export const maxInputBytes = 1.5 * 1024 * 1024;
 
 const AGENT = 'consultant-reviewer';
-const geminiDir = join(homedir(), '.gemini');
+const DATA_DIRS = ['antigravity', 'antigravity-cli', 'antigravity-ide'];
+
+// The tests set CONSULTANT_GEMINI_DIR to stay out of the real folder.
+const geminiDir = (env) => env.CONSULTANT_GEMINI_DIR || join(homedir(), '.gemini');
 
 export const detect = (env) => Boolean(env.ANTIGRAVITY_CONVERSATION_ID);
 
-export const configFile = (env) => join(env.CONSULTANT_CONFIG_DIR || geminiDir, 'consultant.json');
+export const configFile = (env) => join(geminiDir(env), 'consultant.json');
 
 export function findTranscript(env) {
   const id = env.ANTIGRAVITY_CONVERSATION_ID;
@@ -22,7 +25,7 @@ export function findTranscript(env) {
   // between the app, the CLI, and the IDE.
   const dataDirs = env.ANTIGRAVITY_APP_DATA_DIR
     ? [env.ANTIGRAVITY_APP_DATA_DIR]
-    : ['antigravity', 'antigravity-cli', 'antigravity-ide'].map((d) => join(geminiDir, d));
+    : DATA_DIRS.map((d) => join(geminiDir(env), d));
   for (const dir of dataDirs) {
     // transcript.jsonl, next to this file, has long fields cut.
     const file = join(dir, 'brain', id, '.system_generated', 'logs', 'transcript_full.jsonl');
@@ -87,7 +90,7 @@ function executable(env) {
   const name = process.platform === 'win32' ? 'agy.exe' : 'agy';
   const current = env.ANTIGRAVITY_AGENTAPI_EXE;
   if (current && /[\\/]agy(\.exe)?$/i.test(current)) return current;
-  const bundled = join(geminiDir, 'bin', name);
+  const bundled = join(geminiDir(env), 'bin', name);
   return existsSync(bundled) ? bundled : name;
 }
 
@@ -97,7 +100,7 @@ function childEnv(env) {
   return { ...Object.fromEntries(own), CONSULTANT_CHILD: '1' };
 }
 
-export async function run({ model, promptFile, input, env, timeout }) {
+export async function run({ model, promptFile, input, env, timeout, exec = runProcess }) {
   // `agy` has no flag for a system prompt or for turning tools off. A custom
   // agent does both, and a temporary workspace keeps it out of the user's list.
   const workspace = mkdtempSync(join(tmpdir(), 'consultant-'));
@@ -119,39 +122,59 @@ ${readFileSync(promptFile, 'utf8')}`);
       '--agent', AGENT, '--model', model,
       '--input-format', 'stream-json', '--output-format', 'stream-json',
     ];
-    const { stdout, stderr, timedOut } = await runProcess(executable(env), args, {
+    const { stdout, stderr, timedOut } = await exec(executable(env), args, {
       input: `${JSON.stringify({ event: 'user', message: { content: input } })}\n`,
       timeout,
       cwd: workspace,
       env: childEnv(env),
     });
     const events = parseLines(stdout);
-    await forget(events.find((e) => e.conversation_id)?.conversation_id, env);
-    if (timedOut) return { error: 'execution_time_exceeded', detail: '' };
-    if (/access is denied|permission denied|operation not permitted/i.test(stderr)) {
-      return { error: 'unavailable', detail: 'Antigravity\'s terminal sandbox blocked the call. Run this command outside the sandbox.' };
-    }
     const result = events.findLast((e) => e.event === 'result')?.result;
-    return result
-      ? interpret(result, model)
-      : { error: 'unavailable', detail: (stderr || stdout).trim().slice(0, 500) };
+    // The first event, `init`, has the ID at the top level, so it is known even
+    // after a timeout. The last one, `result`, has it in its payload.
+    const id = events.find((e) => e.conversation_id)?.conversation_id || result?.conversation_id;
+    const removed = id ? await forget(id, env, exec) : !timedOut && result?.status !== 'SUCCESS';
+    const warning = removed ? undefined
+      : 'Antigravity may have kept a copy of this conversation. Tell the user to check `agy conversations list` and ~/.gemini/antigravity-cli/brain.';
+    return { ...outcome({ events, result, model, stdout, stderr, timedOut }), warning };
   } finally {
     rmSync(workspace, { recursive: true, force: true, maxRetries: 5, retryDelay: 200 });
   }
 }
 
+function outcome({ events, result, model, stdout, stderr, timedOut }) {
+  if (timedOut) return { error: 'execution_time_exceeded', detail: '' };
+  if (/access is denied|permission denied|operation not permitted/i.test(stderr)) {
+    return { error: 'unavailable', detail: 'Antigravity\'s terminal sandbox blocked the call. Run this command outside the sandbox.' };
+  }
+  // Antigravity leaves `manage_task` available even with an empty tool list. The
+  // consultant has no reason to use it, so a call suggests a manipulated reply.
+  const tool = events.find((e) => e.step_update?.step_type === 'tool')?.step_update.tool_name;
+  if (tool) return { error: 'unavailable', detail: `The consultant tried to use a tool (${tool}), so its advice was discarded.` };
+  return result
+    ? interpret(result, model)
+    : { error: 'unavailable', detail: (stderr || stdout).trim().slice(0, 500) };
+}
+
 // `agy` saves every conversation. This one holds a full copy of the user's, so
-// delete it. The ID check matters: without an ID, `clean` could match others.
-async function forget(id, env) {
-  if (!/^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$/.test(id ?? '')) return;
-  await runProcess(executable(env), ['conversations', 'clean', '--yes', id], {
+// delete it and report whether that worked. The ID check matters: without a full
+// ID, `clean` could match other conversations.
+async function forget(id, env, exec) {
+  if (!/^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$/.test(id)) return false;
+  const { stdout } = await exec(executable(env), ['conversations', 'clean', '--yes', id], {
     timeout: 20_000,
     env: childEnv(env),
   });
-  // `clean` leaves the plain-text log behind.
-  rmSync(join(geminiDir, 'antigravity-cli', 'brain', id), {
-    recursive: true, force: true, maxRetries: 5, retryDelay: 200,
-  });
+  // `clean` leaves the plain-text log behind. `agy` keeps its data in
+  // antigravity-cli, also when the app or IDE started this script. The other
+  // folders are covered in case that changes. The ID is unique to this consult.
+  const logs = DATA_DIRS.map((d) => join(geminiDir(env), d, 'brain', id));
+  try {
+    for (const dir of logs) rmSync(dir, { recursive: true, force: true, maxRetries: 5, retryDelay: 200 });
+  } catch {
+    return false;
+  }
+  return /Deleted 1 conversation/.test(stdout);
 }
 
 export function interpret(result, model) {
