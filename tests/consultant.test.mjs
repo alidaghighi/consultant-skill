@@ -28,10 +28,18 @@ const never = () => assert.fail('the consultant must not be called');
 test('is off until a model is chosen, and off again after off', async (t) => {
   const env = setup(t);
   assert.match(await consult({ env, run: never }), /^Consultant is off/);
-  assert.equal(await setModel(env, 'opus'), 'Consultant set to opus');
+  assert.match(await setModel(env, 'opus'), /^Consultant set to opus\n/);
   assert.match(await status(env), /^Consultant: opus/);
   await setModel(env, 'off');
   assert.match(await consult({ env, run: never }), /^Consultant is off/);
+});
+
+test('states the risks when it is turned on, not when the model changes', async (t) => {
+  const env = setup(t);
+  assert.match(await setModel(env, 'opus'), /secrets[\s\S]*Prompt injection/);
+  assert.doesNotMatch(await setModel(env, 'fable'), /Prompt injection/);
+  assert.doesNotMatch(await setModel(env, 'off'), /Prompt injection/);
+  assert.match(await setModel(env, 'opus'), /Prompt injection/);
 });
 
 test('sends the full conversation and returns the advice', async (t) => {

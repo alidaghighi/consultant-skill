@@ -11,6 +11,18 @@ does not use that server tool, so it does not depend on those dates. It is an
 independent project, not made by Anthropic. Its behavior follows Anthropic's
 [advisor tool documentation](https://platform.claude.com/docs/en/agents-and-tools/tool-use/advisor-tool).
 
+## Before you install
+
+- **Prompt injection.** The consultant reads everything in the conversation,
+  including web pages and files the agent opened. Hostile text there can influence
+  its advice, and the agent gives that advice serious weight. Review risky actions
+  yourself, and keep permission prompts on.
+- **Your data.** Each consult sends the whole conversation to the consultant model.
+  Secrets in it are not removed.
+
+[SECURITY.md](SECURITY.md) and [PRIVACY.md](PRIVACY.md) have the details. The skill
+also shows these risks when you turn the consultant on.
+
 ## Install in Claude Code
 
 You need [Node.js](https://nodejs.org) 20 or later. In Claude Code, run:

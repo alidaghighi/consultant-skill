@@ -15,6 +15,10 @@ const PROMPT_FILE = join(SCRIPTS_DIR, 'consultant-prompt.md');
 const GUIDANCE_FILE = join(SCRIPTS_DIR, 'guidance.md');
 const TIMEOUT_MS = 9 * 60 * 1000; // Below Claude Code's 10-minute limit for a command.
 const TRIMMED_TOOL_CHARS = 2000;
+const RISKS = `Before you rely on it:
+- Each consult sends the whole conversation to the consultant model, including any secrets in it.
+- Prompt injection: hostile text in a web page or file that the agent read can influence the advice. Review risky actions yourself, and keep permission prompts on.
+Details: https://github.com/alidaghighi/consultant-skill/blob/main/SECURITY.md`;
 
 export function detectHost(env) {
   return antigravity.detect(env) ? antigravity : claudeCode;
@@ -131,6 +135,7 @@ export async function setModel(env, choice, host = detectHost(env)) {
   if (choice !== 'off' && !(await host.checkModel(choice, env))) {
     throw new Error(`"${choice}" cannot act as a consultant. Accepted: ${await host.acceptedModels(env)}.`);
   }
+  const wasOff = !consultantModel({ env, host });
   saveModel({ env, host }, choice);
   return lines(
     choice === 'off' ? 'Consultant turned off' : `Consultant set to ${choice}`,
@@ -138,6 +143,7 @@ export async function setModel(env, choice, host = detectHost(env)) {
     choice !== 'off' && host.modelNote(choice),
     env.CONSULTANT_MODEL && env.CONSULTANT_MODEL !== choice &&
       `CONSULTANT_MODEL=${env.CONSULTANT_MODEL} still overrides this in the current session.`,
+    choice !== 'off' && wasOff && `\n${RISKS}`,
   );
 }
 
