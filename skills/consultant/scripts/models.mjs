@@ -4,13 +4,16 @@
 const ALIASES = { fable: 'claude-fable-5-2', opus: 'claude-opus-5-6', sonnet: 'claude-sonnet-5-6' };
 export const ALIAS_NAMES = Object.keys(ALIASES);
 
+// Also finds the family in provider-specific IDs, such as us.anthropic.claude-opus-5-6.
+export const family = (model) => /haiku|sonnet|opus|fable|mythos/.exec(model ?? '')?.[0];
+
 // Returns null for a model newer than, or missing from, the published table.
 export function rank(model) {
-  const [, family, major, minor = '0'] =
+  const [, name, major, minor = '0'] =
     /^claude-(haiku|sonnet|opus|fable|mythos)-(\d+)(?:-(\d{1,2}))?(?!\d)/.exec(ALIASES[model] ?? model) ?? [];
-  if (!family) return null;
+  if (!name) return null;
   const version = Number(major) + Number(minor) / 100;
-  switch (family) {
+  switch (name) {
     case 'haiku':
       return version === 4.05 ? 0 : version === 5.05 ? 3 : null;
     case 'sonnet':
