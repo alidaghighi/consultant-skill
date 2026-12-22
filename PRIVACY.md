@@ -22,9 +22,10 @@ Code or Antigravity and the account or provider you set up there. That includes:
 - tool calls and their results, such as file contents and command output
 - context that the tool added, such as `CLAUDE.md` and, on some accounts, your
   email address
+- in Claude Code, the system prompt, the start of each tool's description, and up
+  to 20 of the newest images
 
-It leaves out images and the model's thinking. It does **not** detect or remove
-secrets, so a password or key that appeared in the conversation is sent too.
+It leaves out the model's thinking. It does **not** detect or remove secrets, so a password or key that appeared in the conversation is sent too.
 
 Your main model has normally received the same content already. A consult sends it
 again, possibly to a different model with different data retention rules. The

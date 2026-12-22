@@ -8,6 +8,10 @@ import { runProcess } from '../process.mjs';
 
 export const maxInputBytes = 9.5 * 1024 * 1024; // `claude -p` rejects more than 10MB.
 
+// The API accepts smaller images only when a request has more than 20 of them.
+const MAX_IMAGES = 20;
+const MAX_IMAGE_CHARS = 5 * 1024 * 1024;
+
 const configDir = (env) => env.CLAUDE_CONFIG_DIR || join(homedir(), '.claude');
 export const configFile = (env) => join(configDir(env), 'consultant.json');
 
@@ -26,7 +30,20 @@ export function parseTranscript(text) {
   const entries = activeEntries(parseLines(text));
   const last = entries.findLast(
     (e) => e.type === 'assistant' && e.message?.model?.startsWith('claude-'));
-  return { items: [...systemItems(entries), ...toItems(entries)], mainModel: last?.message.model ?? null };
+  const images = [];
+  return {
+    items: [...systemItems(entries), ...toItems(entries, images)],
+    images: latestImages(images),
+    mainModel: last?.message.model ?? null,
+  };
+}
+
+// The newest images matter most, so older ones are dropped first.
+function latestImages(images) {
+  let chars = 0;
+  const start = images.findLastIndex((image, i) =>
+    images.length - i > MAX_IMAGES || (chars += image.data.length) > MAX_IMAGE_CHARS);
+  return images.slice(start + 1);
 }
 
 // Claude Code records the system prompt and the tools it sent. Only the start of
@@ -82,20 +99,27 @@ function activeEntries(entries) {
   return main.filter((e) => keep.has(e.uuid));
 }
 
-function contentText(content) {
-  if (typeof content === 'string') return content;
-  if (!Array.isArray(content)) return '';
-  return content
-    .map((b) => (b.type === 'text' ? b.text : `[${b.type} omitted]`))
-    .join('\n');
+// Stands in for a block that is not text. Images are collected and numbered.
+function placeholder(block, images) {
+  const { type, media_type: mediaType, data } = block.source ?? {};
+  if (block.type !== 'image' || type !== 'base64' || !data) return `[${block.type} omitted]`;
+  const number = images.length + 1;
+  images.push({ number, mediaType, data });
+  return `[image ${number}]`;
 }
 
-function toItems(entries) {
+function contentText(content, images) {
+  if (typeof content === 'string') return content;
+  if (!Array.isArray(content)) return '';
+  return content.map((b) => (b.type === 'text' ? b.text : placeholder(b, images))).join('\n');
+}
+
+function toItems(entries, images) {
   const items = [];
   for (const e of entries) {
     if (e.type === 'attachment') {
       const text = contentText(e.rendered?.flatMap?.((m) =>
-        typeof m.content === 'string' ? [{ type: 'text', text: m.content }] : m.content ?? []));
+        typeof m.content === 'string' ? [{ type: 'text', text: m.content }] : m.content ?? []), images);
       if (text) items.push({ kind: 'context', text });
       continue;
     }
@@ -111,24 +135,37 @@ function toItems(entries) {
       } else if (b.type === 'tool_use') {
         items.push({ kind: 'call', id: b.id, name: b.name, input: b.input });
       } else if (b.type === 'tool_result') {
-        items.push({ kind: 'result', id: b.tool_use_id, text: contentText(b.content), error: b.is_error });
+        items.push({ kind: 'result', id: b.tool_use_id, text: contentText(b.content, images), error: b.is_error });
       } else if (!b.type.includes('thinking')) {
-        items.push({ kind, text: `[${b.type} omitted]` });
+        items.push({ kind, text: placeholder(b, images) });
       }
     }
   }
   return items;
 }
 
-export async function run({ model, promptFile, input, env, timeout }) {
+// One `stream-json` user message: the transcript, then the images it refers to.
+export function userMessage(input, images = []) {
+  const content = [
+    { type: 'text', text: input },
+    ...images.flatMap(({ number, mediaType, data }) => [
+      { type: 'text', text: `Image ${number} from the transcript:` },
+      { type: 'image', source: { type: 'base64', media_type: mediaType, data } },
+    ]),
+  ];
+  return `${JSON.stringify({ type: 'user', message: { role: 'user', content } })}\n`;
+}
+
+export async function run({ model, promptFile, input, images, env, timeout }) {
   const args = [
     '-p', '--model', model,
     '--system-prompt-file', promptFile,
     '--tools', '', '--strict-mcp-config', '--safe-mode',
-    '--no-session-persistence', '--output-format', 'json',
+    '--no-session-persistence', '--verbose',
+    '--input-format', 'stream-json', '--output-format', 'stream-json',
   ];
   const { stdout, stderr, timedOut } = await runProcess(env.CLAUDE_CODE_EXECPATH || 'claude', args, {
-    input,
+    input: userMessage(input, images),
     timeout,
     cwd: tmpdir(),
     env: {
@@ -139,11 +176,10 @@ export async function run({ model, promptFile, input, env, timeout }) {
     },
   });
   if (timedOut) return { error: 'execution_time_exceeded', detail: '' };
-  try {
-    return interpret(JSON.parse(stdout), model);
-  } catch {
-    return { error: 'unavailable', detail: (stderr || stdout).trim().slice(0, 500) };
-  }
+  const result = parseLines(stdout).findLast((e) => e.type === 'result');
+  return result
+    ? interpret(result, model)
+    : { error: 'unavailable', detail: (stderr || stdout).trim().slice(0, 500) };
 }
 
 // Maps a `claude -p` result to the error codes the built-in advisor reported.

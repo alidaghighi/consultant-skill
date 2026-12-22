@@ -78,7 +78,7 @@ test('retries once with shortened tool output when the prompt is too long', asyn
   } });
   assert.equal(sizes.length, 2);
   assert.ok(sizes[1] < sizes[0] - 6000);
-  assert.match(out, /shortened to fit/);
+  assert.match(out, /shortened[\s\S]*to fit/);
 });
 
 test('counts only successful consults since the last user prompt', () => {
@@ -136,4 +136,19 @@ test('runs when installed through a link', async (t) => {
     env: { ...process.env, CONSULTANT_MODEL: '', ...env }, encoding: 'utf8',
   });
   assert.match(out, /^Consultant: off/);
+});
+
+test('passes images on, and drops them when the prompt is too long', async (t) => {
+  const env = setup(t);
+  await setModel(env, 'opus');
+  const file = join(env.CLAUDE_CONFIG_DIR, 'projects', 'p', 's1.jsonl');
+  appendFileSync(file, '\n' + JSON.stringify({ type: 'user', uuid: 'i', parentUuid: 'n11', message: { content: [
+    { type: 'image', source: { type: 'base64', media_type: 'image/png', data: 'AA' } }] } }));
+  const counts = [];
+  await consult({ env, run: async ({ input, images }) => {
+    counts.push(images.length);
+    assert.equal(/Attached after this text: image 1 /.test(input), images.length === 1);
+    return counts.length === 1 ? { error: 'prompt_too_long', detail: '' } : { advice: 'ok' };
+  } });
+  assert.deepEqual(counts, [1, 0]);
 });

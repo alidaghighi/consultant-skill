@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { render } from '../skills/consultant/scripts/conversation.mjs';
-import { interpret, parseTranscript } from '../skills/consultant/scripts/hosts/claude-code.mjs';
+import { interpret, parseTranscript, userMessage } from '../skills/consultant/scripts/hosts/claude-code.mjs';
 
 const toItems = (entries) => parseTranscript(entries.map((e) => JSON.stringify(e)).join('\n')).items;
 
@@ -39,7 +39,7 @@ test('drops rewound branches, subagent messages and pre-compaction history', () 
   assert.doesNotMatch(text, /OLD|REWOUND|SIDECHAIN/);
 });
 
-test('omits thinking and images, marks errors, includes system context', () => {
+test('omits thinking and unreadable images, marks errors, includes system context', () => {
   const text = render(toItems([
     { type: 'attachment', uuid: 'z', parentUuid: null, rendered: [{ content: 'RULES' }] },
     assistant('a', 'z', 'm', { type: 'thinking', thinking: 'SECRET' }),
@@ -99,4 +99,21 @@ test('puts the latest system prompt and tool summaries first', () => {
   const text = render(items);
   assert.match(text, /^\[system prompt\]\nBE TERSE\nBE SAFE\n\n\[available tools\]\n- Bash: Runs a command\.\n\n\[user\]\nhello/);
   assert.doesNotMatch(text, /OLD|LONG DETAILS/);
+});
+
+test('numbers images and sends the newest ones', () => {
+  const image = (data) => ({ type: 'image', source: { type: 'base64', media_type: 'image/png', data } });
+  const parse = (blocks) => parseTranscript(JSON.stringify(user('u', null, blocks)));
+  const { items, images } = parse([image('A'), { type: 'tool_result', tool_use_id: 't', content: [image('B')] }]);
+  assert.match(render(items), /\[image 1\][\s\S]*\[image 2\]/);
+  assert.deepEqual(images.map((i) => i.data), ['A', 'B']);
+
+  const many = parse(Array.from({ length: 25 }, (_, i) => image(`d${i + 1}`))).images;
+  assert.deepEqual([many.length, many[0].number, many.at(-1).number], [20, 6, 25]);
+  const big = 'x'.repeat(3 * 1024 * 1024);
+  assert.deepEqual(parse([image(big), image(big)]).images.map((i) => i.number), [2]);
+
+  const { content } = JSON.parse(userMessage('TEXT', images)).message;
+  assert.deepEqual(content.map((b) => b.type), ['text', 'text', 'image', 'text', 'image']);
+  assert.equal(content[4].source.data, 'B');
 });
