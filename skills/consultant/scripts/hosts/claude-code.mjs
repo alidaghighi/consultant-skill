@@ -3,7 +3,7 @@ import { existsSync, readdirSync, readFileSync } from 'node:fs';
 import { homedir, tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { parseLines } from '../conversation.mjs';
-import { ALIAS_NAMES, isConsultantName } from '../models.mjs';
+import { ALIAS_NAMES, family, isConsultantName } from '../models.mjs';
 import { runProcess } from '../process.mjs';
 
 export const maxInputBytes = 9.5 * 1024 * 1024; // `claude -p` rejects more than 10MB.
@@ -124,14 +124,14 @@ export async function run({ model, promptFile, input, env, timeout }) {
   });
   if (timedOut) return { error: 'execution_time_exceeded', detail: '' };
   try {
-    return interpret(JSON.parse(stdout));
+    return interpret(JSON.parse(stdout), model);
   } catch {
     return { error: 'unavailable', detail: (stderr || stdout).trim().slice(0, 500) };
   }
 }
 
 // Maps a `claude -p` result to the error codes the built-in advisor reported.
-export function interpret(result) {
+export function interpret(result, requested) {
   const text = String(result.result ?? '').trim();
   if (result.stop_reason === 'refusal') return { declined: true, detail: text };
   if (result.is_error || !text) {
@@ -141,11 +141,20 @@ export function interpret(result) {
       : byStatus[result.api_error_status] ?? 'unavailable';
     return { error, detail: text };
   }
+  // When an `availableModels` setting blocks the model, `claude -p` answers with
+  // another one and reports no error.
+  const names = Object.keys(result.modelUsage ?? {});
+  if (family(requested) && names.length && names.every((n) => family(n) && family(n) !== family(requested))) {
+    return {
+      error: 'model_not_allowed',
+      detail: `Claude Code used ${names.join(', ')} instead of ${requested}. An availableModels setting probably excludes ${requested}. The user can pick an allowed model with /consultant.`,
+    };
+  }
   const used = Object.values(result.modelUsage ?? {});
   const sum = (key) => used.reduce((total, u) => total + (u[key] ?? 0), 0);
   return {
     advice: text,
-    model: Object.keys(result.modelUsage ?? {}).join(', '),
+    model: names.join(', '),
     usage: {
       input: sum('inputTokens') + sum('cacheReadInputTokens') + sum('cacheCreationInputTokens'),
       output: sum('outputTokens'),
