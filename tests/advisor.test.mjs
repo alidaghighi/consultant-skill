@@ -1,8 +1,10 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { execFileSync } from 'node:child_process';
+import { mkdirSync, mkdtempSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
+import { fileURLToPath } from 'node:url';
 import { consult, interpret, setModel, status } from '../skills/advisor/scripts/advisor.mjs';
 
 function setup(t, { main = 'claude-sonnet-5-6', settings } = {}) {
@@ -81,4 +83,14 @@ test('maps claude -p results to advisor outcomes', () => {
   assert.equal(interpret({ is_error: true, api_error_status: 400, result: 'Prompt is too long' }).error, 'prompt_too_long');
   assert.equal(interpret({ result: '' }).error, 'unavailable');
   assert.ok(interpret({ stop_reason: 'refusal', result: '' }).declined);
+});
+
+test('runs when installed through a link', (t) => {
+  const env = setup(t);
+  const link = join(env.CLAUDE_CONFIG_DIR, 'linked');
+  symlinkSync(fileURLToPath(new URL('../skills/advisor', import.meta.url)), link, 'junction');
+  const out = execFileSync(process.execPath, [join(link, 'scripts', 'advisor.mjs'), 'status'], {
+    env: { ...process.env, ADVISOR_MODEL: '', ...env }, encoding: 'utf8',
+  });
+  assert.match(out, /^Advisor: off/);
 });
