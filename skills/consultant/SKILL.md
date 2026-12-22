@@ -23,6 +23,14 @@ node "${CLAUDE_SKILL_DIR}/scripts/consultant.mjs" consult
 
 ## Consult
 
+When to consult, on any task longer than a few steps:
+
+- **First, before substantive work.** Explore with read-only steps, then consult before you write, edit, or settle on an answer. This is the most valuable consult. If you keep a todo list, consult before you write it, so the advice shapes the plan.
+- **Last, when you believe the task is complete.** Consult after the files are written and the test output is in the conversation.
+- **In between,** only when you are stuck or considering a change of approach. Two or three consults are typical for one task.
+
+Steps:
+
 1. In a subagent, stop here: the script would send the main conversation instead of yours. Continue without the consultant.
 2. If this is a completion check, save the work first: write the file, or commit if the user asked for commits. The call can take minutes.
 3. Run the `consult` command in the foreground, on its own, with `timeout: 600000`. The script reads the conversation from the session transcript, so do not summarize it or pass any text.
